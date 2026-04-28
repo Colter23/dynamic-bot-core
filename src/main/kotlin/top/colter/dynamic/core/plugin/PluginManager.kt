@@ -1,210 +1,184 @@
 package top.colter.dynamic.core.plugin
 
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.dataformat.yaml.YAMLFactory
+import com.fasterxml.jackson.module.kotlin.registerKotlinModule
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import top.colter.dynamic.core.event.MessageEvent
+import top.colter.dynamic.core.tools.logger
+import java.io.File
 import java.net.URLClassLoader
 import java.util.concurrent.ConcurrentHashMap
 
-//public class PluginManager(
-//    private val pluginDir: String = "plugins",
-//    private val coroutineScope: CoroutineScope = CoroutineScope(Dispatchers.Default)
-//) {
-//    private val plugins = ConcurrentHashMap<String, PluginInfo>()
-//    private val dependencyResolver = DependencyResolver()
-//    private val lifecycleManager = LifecycleManager(this, dependencyResolver, coroutineScope)
-//    private val objectMapper = ObjectMapper(YAMLFactory()).registerKotlinModule()
-//    private val pluginScanner = PluginScanner(pluginDir, objectMapper)
-//
-//    /**
-//     * 加载所有插件
-//     */
-//    public suspend fun loadAllPlugins(): LoadResult {
-//        val result = LoadResult()
-//
-//        // 扫描插件目录
-//        val pluginDescriptors = pluginScanner.scanForPlugins()
-//
-//        // 加载每个插件
-//        pluginDescriptors.forEach { descriptor ->
-//            try {
-//                loadPlugin(descriptor)
-//                result.loadedPlugins.add(descriptor.id)
-//            } catch (e: Exception) {
-//                result.failedPlugins[descriptor.id] = e.message ?: "Unknown error"
-//            }
-//        }
-//
-//        // 解析依赖关系
-//        try {
-//            val resolutionResult = dependencyResolver.resolveDependencies(
-//                plugins,
-//                pluginDescriptors.associateBy { it.id }
-//            )
-//
-//            if (resolutionResult.hasErrors()) {
-//                resolutionResult.errors.forEach { error ->
-//                    result.dependencyErrors.add(error)
-//                }
-//            } else {
-//                // 更新插件依赖信息
-//                resolutionResult.dependencies.forEach { (pluginId, dependencies) ->
-//                    updatePluginDependencies(pluginId, dependencies)
-//                }
-//            }
-//        } catch (e: Exception) {
-//            result.dependencyErrors.add("Failed to resolve dependencies: ${e.message}")
-//        }
-//
-//        return result
-//    }
-//
-//    /**
-//     * 加载单个插件
-//     */
-//    private fun loadPlugin(descriptor: PluginDescriptor) {
-//        // 验证描述符
-//        val validationErrors = descriptor.validate()
-//        if (validationErrors.isNotEmpty()) {
-//            throw IllegalArgumentException("Invalid plugin descriptor: ${validationErrors.joinToString()}")
-//        }
-//
-//        // 检查插件是否已加载
-//        if (plugins.containsKey(descriptor.id)) {
-//            throw IllegalStateException("Plugin ${descriptor.id} is already loaded")
-//        }
-//
-//        // 加载插件JAR
-//        val jarFile = File("$pluginDir/${descriptor.id}-${descriptor.version}.jar")
-//        if (!jarFile.exists()) {
-//            throw IllegalArgumentException("Plugin JAR file not found: ${jarFile.absolutePath}")
-//        }
-//
-//        val classLoader = URLClassLoader(arrayOf(jarFile.toURI().toURL()), this.javaClass.classLoader)
-//
-//        // 加载插件主类
-//        val pluginClass = classLoader.loadClass(descriptor.mainClass)
-//        val pluginInstance = pluginClass.getDeclaredConstructor().newInstance() as Plugin
-//
-//        // 创建插件信息
-//        val pluginInfo = PluginInfo(
-//            descriptor = descriptor,
-//            state = PluginState.LOADED,
-//            instance = pluginInstance,
-//            classLoader = classLoader,
-//            loadTime = System.currentTimeMillis()
-//        )
-//
-//        // 存储插件信息
-//        plugins[descriptor.id] = pluginInfo
-//        println("Loaded plugin: ${descriptor.name} v${descriptor.version}")
-//    }
-//
-//    /**
-//     * 更新插件依赖信息
-//     */
-//    private fun updatePluginDependencies(pluginId: String, dependencies: List<PluginInfo>) {
-//        val pluginInfo = plugins[pluginId] ?: return
-//
-//        // 更新插件状态为已解析
-//        val updatedInfo = pluginInfo.copy(
-//            state = PluginState.RESOLVED,
-//            dependencies = dependencies
-//        )
-//
-//        plugins[pluginId] = updatedInfo
-//
-//        // 更新依赖项的依赖者信息
-//        dependencies.forEach { dependency ->
-//            val dependencyInfo = plugins[dependency.descriptor.id]
-//            if (dependencyInfo != null) {
-//                val updatedDependency = dependencyInfo.copy(
-//                    dependents = dependencyInfo.dependents + updatedInfo
-//                )
-//                plugins[dependency.descriptor.id] = updatedDependency
-//            }
-//        }
-//    }
-//
-//    /**
-//     * 更新插件状态
-//     */
-//    public fun updatePluginState(pluginId: String, state: PluginState, error: Throwable? = null) {
-//        val pluginInfo = plugins[pluginId] ?: return
-//        plugins[pluginId] = pluginInfo.copy(state = state, error = error)
-//    }
-//
-//    /**
-//     * 获取插件信息
-//     */
-//    public fun getPlugin(pluginId: String): PluginInfo? {
-//        return plugins[pluginId]
-//    }
-//
-//    /**
-//     * 获取所有插件
-//     */
-//    public fun getAllPlugins(): List<PluginInfo> {
-//        return plugins.values.toList()
-//    }
-//
-//    /**
-//     * 卸载插件
-//     */
-//    public suspend fun unloadPlugin(pluginId: String) {
-//        val pluginInfo = plugins[pluginId] ?: return
-//
-//        // 检查是否有其他插件依赖此插件
-//        if (pluginInfo.dependents.isNotEmpty()) {
-//            val dependentNames = pluginInfo.dependents.joinToString { it.descriptor.name }
-//            throw IllegalStateException("Cannot unload plugin ${pluginInfo.descriptor.name} because it is depended on by: $dependentNames")
-//        }
-//
-//        // 停止插件（如果正在运行）
-//        if (pluginInfo.state == PluginState.ACTIVE) {
-//            try {
-//                lifecycleManager.stopPlugin(pluginId)
-//            } catch (e: Exception) {
-//                println("Failed to stop plugin $pluginId before unloading: ${e.message}")
-//            }
-//        }
-//
-//        // 清理资源
-//        try {
-//            pluginInfo.instance?.cleanup()
-//            (pluginInfo.classLoader as? URLClassLoader)?.close()
-//        } catch (e: Exception) {
-//            println("Error during plugin cleanup: ${e.message}")
-//        }
-//
-//        // 移除插件
-//        plugins.remove(pluginId)
-//        println("Unloaded plugin: ${pluginInfo.descriptor.name}")
-//    }
-//
-//    /**
-//     * 获取生命周期管理器
-//     */
-//    public fun getLifecycleManager(): LifecycleManager {
-//        return lifecycleManager
-//    }
-//
-//    /**
-//     * 启动所有插件
-//     */
-//    public suspend fun startAllPlugins() {
-//        lifecycleManager.startAllPlugins()
-//    }
-//
-//    /**
-//     * 停止所有插件
-//     */
-//    public suspend fun stopAllPlugins() {
-//        lifecycleManager.stopAllPlugins()
-//    }
-//}
-//
-//public data class LoadResult(
-//    val loadedPlugins: MutableList<String> = mutableListOf(),
-//    val failedPlugins: MutableMap<String, String> = mutableMapOf(),
-//    val dependencyErrors: MutableList<String> = mutableListOf()
-//)
+public class PluginManager(
+    pluginDirPath: String = "plugins",
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    private val subscriberMaxConcurrency: Int = 4,
+) {
+    private val pluginDir: File = File(pluginDirPath)
+    private val objectMapper: ObjectMapper = ObjectMapper(YAMLFactory()).registerKotlinModule()
+    private val scanner = PluginScanner(pluginDir, objectMapper)
+    private val loader = PluginLoader()
+    private val subscriberSemaphore = Semaphore(subscriberMaxConcurrency)
+
+    private val plugins = ConcurrentHashMap<String, PluginInfo>()
+
+    public fun loadAllPlugins(): LoadResult {
+        val result = LoadResult()
+        val scanResults = scanner.scanForPlugins().sortedBy { it.descriptor.id }
+
+        scanResults.forEach { scanResult ->
+            val descriptor = scanResult.descriptor
+            runCatching {
+                require(!plugins.containsKey(descriptor.id)) { "Duplicated plugin id: ${descriptor.id}" }
+                require(descriptor.apiVersion.startsWith("1.")) {
+                    "Unsupported apiVersion=${descriptor.apiVersion}, expected 1.x"
+                }
+
+                val loaded = loader.load(descriptor, scanResult.jarFile.absolutePath)
+                val info = PluginInfo(
+                    descriptor = descriptor,
+                    state = PluginState.LOADED,
+                    instance = loaded.instance,
+                    classLoader = loaded.classLoader,
+                    sourceJarPath = scanResult.jarFile.absolutePath,
+                )
+                plugins[descriptor.id] = info
+                result.loadedPlugins.add(descriptor.id)
+                logger.info { "pluginId=${descriptor.id} type=${descriptor.type} state=LOADED apiVersion=${descriptor.apiVersion}" }
+            }.onFailure { e ->
+                result.failedPlugins[descriptor.id] = e.message ?: e::class.simpleName ?: "Unknown error"
+                logger.error(e) { "pluginId=${descriptor.id} type=${descriptor.type} state=FAILED action=load" }
+            }
+        }
+
+        return result
+    }
+
+    public fun initAndStartAllPlugins() {
+        orderedPluginsForStart().forEach { info ->
+            if (info.state == PluginState.LOADED) {
+                initAndStartPlugin(info.descriptor.id)
+            }
+        }
+    }
+
+    public fun initAndStartPlugin(pluginId: String) {
+        val info = plugins[pluginId] ?: return
+
+        if (info.state == PluginState.STOPPED) {
+            logger.warn { "pluginId=$pluginId type=${info.descriptor.type} state=STOPPED action=start denied=reload_required" }
+            return
+        }
+
+        if (info.state != PluginState.LOADED) {
+            logger.warn { "pluginId=$pluginId type=${info.descriptor.type} state=${info.state} action=start skipped" }
+            return
+        }
+
+        runCatching {
+            info.instance?.init()
+            updateState(pluginId, PluginState.INITIALIZED)
+            info.instance?.start()
+            updateState(pluginId, PluginState.ACTIVE)
+            logger.info { "pluginId=$pluginId type=${info.descriptor.type} state=ACTIVE action=start" }
+        }.onFailure { e ->
+            updateState(pluginId, PluginState.FAILED, e)
+            logger.error(e) { "pluginId=$pluginId type=${info.descriptor.type} state=FAILED action=start" }
+        }
+    }
+
+    public fun stopAllPlugins() {
+        // Stop publishers first, then subscribers.
+        orderedPluginsForStop()
+            .filter { it.descriptor.type == PluginType.PUBLISHER }
+            .forEach { stopPlugin(it.descriptor.id) }
+
+        orderedPluginsForStop()
+            .filter { it.descriptor.type == PluginType.SUBSCRIBER }
+            .forEach { stopPlugin(it.descriptor.id) }
+    }
+
+    public fun stopPlugin(pluginId: String) {
+        val info = plugins[pluginId] ?: return
+
+        if (info.state == PluginState.STOPPED || info.state == PluginState.FAILED || info.state == PluginState.UNLOADED) {
+            return
+        }
+
+        runCatching {
+            info.instance?.stop()
+            info.instance?.cleanup()
+            (info.classLoader as? URLClassLoader)?.close()
+            updateState(pluginId, PluginState.STOPPED)
+            logger.info { "pluginId=$pluginId type=${info.descriptor.type} state=STOPPED action=stop" }
+        }.onFailure { e ->
+            updateState(pluginId, PluginState.FAILED, e)
+            logger.error(e) { "pluginId=$pluginId type=${info.descriptor.type} state=FAILED action=stop" }
+        }
+    }
+
+    public fun dispatchMessageToSubscribers(event: MessageEvent) {
+        val eventId = event.message.did
+        activeSubscriberPlugins().forEach { info ->
+            val subscriber = info.instance as? SubscriberPlugin ?: return@forEach
+            scope.launch {
+                subscriberSemaphore.withPermit {
+                    runCatching { subscriber.onMessage(event) }
+                        .onFailure {
+                            logger.error(it) {
+                                "pluginId=${info.descriptor.id} type=${info.descriptor.type} state=${info.state} eventId=$eventId action=dispatch"
+                            }
+                        }
+                }
+            }
+        }
+    }
+
+    public fun shutdown() {
+        stopAllPlugins()
+        scope.cancel("Plugin manager shutdown")
+    }
+
+    public fun getPublisherPlugins(): List<PluginInfo> {
+        return plugins.values.filter { it.descriptor.type == PluginType.PUBLISHER }
+    }
+
+    public fun getSubscriberPlugins(): List<PluginInfo> {
+        return plugins.values.filter { it.descriptor.type == PluginType.SUBSCRIBER }
+    }
+
+    public fun getAllPlugins(): List<PluginInfo> {
+        return plugins.values.toList()
+    }
+
+    private fun activeSubscriberPlugins(): List<PluginInfo> {
+        return plugins.values
+            .filter { it.descriptor.type == PluginType.SUBSCRIBER && it.state == PluginState.ACTIVE }
+            .sortedBy { it.descriptor.id }
+    }
+
+    private fun orderedPluginsForStart(): List<PluginInfo> {
+        return plugins.values.sortedWith(compareBy<PluginInfo> { it.descriptor.type.name }.thenBy { it.descriptor.id })
+    }
+
+    private fun orderedPluginsForStop(): List<PluginInfo> {
+        return plugins.values.sortedByDescending { it.descriptor.id }
+    }
+
+    private fun updateState(pluginId: String, state: PluginState, error: Throwable? = null) {
+        val current = plugins[pluginId] ?: return
+        plugins[pluginId] = current.copy(state = state, error = error)
+    }
+}
+
+public data class LoadResult(
+    val loadedPlugins: MutableList<String> = mutableListOf(),
+    val failedPlugins: MutableMap<String, String> = mutableMapOf(),
+)
