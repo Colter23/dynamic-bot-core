@@ -5,14 +5,14 @@ plugins {
 }
 
 group = "top.colter.dynamic"
-version = "0.0.1"
+version = "0.0.2"
 
 publishing {
     publications {
         create<MavenPublication>("maven") {
             groupId = "top.colter.dynamic"
             artifactId = "dynamic-bot-core"
-            version = "0.0.1"
+            version = "0.0.2"
 
             from(components["kotlin"])
         }
@@ -27,6 +27,7 @@ repositories {
 
 val exposedVersion: String = "0.61.0"
 dependencies {
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
     implementation("org.jetbrains.exposed:exposed-core:$exposedVersion")
     implementation("org.jetbrains.exposed:exposed-jdbc:$exposedVersion")
 //    implementation("org.jetbrains.exposed:exposed-crypt:$exposedVersion")
@@ -46,6 +47,7 @@ dependencies {
     implementation("com.fasterxml.jackson.core:jackson-databind:2.20.0")
     implementation("com.fasterxml.jackson.dataformat:jackson-dataformat-yaml:2.20.0")
     implementation("com.fasterxml.jackson.module:jackson-module-kotlin:2.20.0")
+    implementation("com.cronutils:cron-utils:9.2.1")
 
 
 //    implementation("org.ktorm:ktorm-core:4.1.1")

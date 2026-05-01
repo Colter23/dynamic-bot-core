@@ -6,7 +6,7 @@ public data class PluginDescriptor(
     val version: String,
     val mainClass: String,
     val type: PluginType,
-    val apiVersion: String = "1.1",
+    val apiVersion: String = "1.1.0",
     val description: String = "",
     val author: String = "",
 )

@@ -18,9 +18,13 @@ Required fields:
 - `type`: `PUBLISHER` or `SUBSCRIBER`.
 
 Optional fields:
-- `apiVersion`: plugin API version, defaults to `1.1`.
+- `apiVersion`: plugin API version, defaults to `1.1.0`.
 - `description`
 - `author`
+
+Version policy:
+- `apiVersion` must use semantic version format `major.minor.patch`.
+- Current core accepts `major=1` only.
 
 ## 3. Lifecycle
 All plugins implement `Plugin` lifecycle:

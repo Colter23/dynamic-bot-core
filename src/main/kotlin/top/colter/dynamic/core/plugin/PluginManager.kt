@@ -5,11 +5,14 @@ import com.fasterxml.jackson.dataformat.yaml.YAMLFactory
 import com.fasterxml.jackson.module.kotlin.registerKotlinModule
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 import top.colter.dynamic.core.event.MessageEvent
 import top.colter.dynamic.core.tools.logger
 import java.io.File
@@ -20,6 +23,7 @@ public class PluginManager(
     pluginDirPath: String = "plugins",
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     private val subscriberMaxConcurrency: Int = 4,
+    private val shutdownDrainTimeoutMs: Long = 5000,
 ) {
     private val pluginDir: File = File(pluginDirPath)
     private val objectMapper: ObjectMapper = ObjectMapper(YAMLFactory()).registerKotlinModule()
@@ -28,107 +32,146 @@ public class PluginManager(
     private val subscriberSemaphore = Semaphore(subscriberMaxConcurrency)
 
     private val plugins = ConcurrentHashMap<String, PluginInfo>()
+    private val inFlightDispatchJobs = ConcurrentHashMap.newKeySet<Job>()
+    private val lifecycleLock: Any = Any()
+    @Volatile
+    private var isShuttingDown: Boolean = false
 
     public fun loadAllPlugins(): LoadResult {
-        val result = LoadResult()
-        val scanResults = scanner.scanForPlugins().sortedBy { it.descriptor.id }
+        synchronized(lifecycleLock) {
+            val result = LoadResult()
+            val scanResults = scanner.scanForPlugins().sortedBy { it.descriptor.id }
 
-        scanResults.forEach { scanResult ->
-            val descriptor = scanResult.descriptor
-            runCatching {
-                require(!plugins.containsKey(descriptor.id)) { "Duplicated plugin id: ${descriptor.id}" }
-                require(descriptor.apiVersion.startsWith("1.")) {
-                    "Unsupported apiVersion=${descriptor.apiVersion}, expected 1.x"
+            scanResults.forEach { scanResult ->
+                val descriptor = scanResult.descriptor
+                runCatching {
+                    loadPlugin(scanResult)
+                    result.loadedPlugins.add(descriptor.id)
+                }.onFailure { e ->
+                    result.failedPlugins[descriptor.id] = e.message ?: e::class.simpleName ?: "Unknown error"
+                    logger.error(e) { "pluginId=${descriptor.id} type=${descriptor.type} state=FAILED action=load" }
                 }
-
-                val loaded = loader.load(descriptor, scanResult.jarFile.absolutePath)
-                val info = PluginInfo(
-                    descriptor = descriptor,
-                    state = PluginState.LOADED,
-                    instance = loaded.instance,
-                    classLoader = loaded.classLoader,
-                    sourceJarPath = scanResult.jarFile.absolutePath,
-                )
-                plugins[descriptor.id] = info
-                result.loadedPlugins.add(descriptor.id)
-                logger.info { "pluginId=${descriptor.id} type=${descriptor.type} state=LOADED apiVersion=${descriptor.apiVersion}" }
-            }.onFailure { e ->
-                result.failedPlugins[descriptor.id] = e.message ?: e::class.simpleName ?: "Unknown error"
-                logger.error(e) { "pluginId=${descriptor.id} type=${descriptor.type} state=FAILED action=load" }
             }
-        }
 
-        return result
+            return result
+        }
     }
 
     public fun initAndStartAllPlugins() {
-        orderedPluginsForStart().forEach { info ->
-            if (info.state == PluginState.LOADED) {
-                initAndStartPlugin(info.descriptor.id)
+        synchronized(lifecycleLock) {
+            orderedPluginsForStart().forEach { info ->
+                if (info.state == PluginState.LOADED) {
+                    initAndStartPlugin(info.descriptor.id)
+                }
             }
         }
     }
 
     public fun initAndStartPlugin(pluginId: String) {
-        val info = plugins[pluginId] ?: return
+        synchronized(lifecycleLock) {
+            val info = plugins[pluginId] ?: return
 
-        if (info.state == PluginState.STOPPED) {
-            logger.warn { "pluginId=$pluginId type=${info.descriptor.type} state=STOPPED action=start denied=reload_required" }
-            return
-        }
+            if (info.state == PluginState.STOPPED) {
+                logger.warn { "pluginId=$pluginId type=${info.descriptor.type} state=STOPPED action=start denied=reload_required" }
+                return
+            }
 
-        if (info.state != PluginState.LOADED) {
-            logger.warn { "pluginId=$pluginId type=${info.descriptor.type} state=${info.state} action=start skipped" }
-            return
-        }
+            if (info.state != PluginState.LOADED) {
+                logger.warn { "pluginId=$pluginId type=${info.descriptor.type} state=${info.state} action=start skipped" }
+                return
+            }
 
-        runCatching {
-            info.instance?.init()
-            updateState(pluginId, PluginState.INITIALIZED)
-            info.instance?.start()
-            updateState(pluginId, PluginState.ACTIVE)
-            logger.info { "pluginId=$pluginId type=${info.descriptor.type} state=ACTIVE action=start" }
-        }.onFailure { e ->
-            updateState(pluginId, PluginState.FAILED, e)
-            logger.error(e) { "pluginId=$pluginId type=${info.descriptor.type} state=FAILED action=start" }
+            runCatching {
+                info.instance?.init()
+                updateState(pluginId, PluginState.INITIALIZED)
+                info.instance?.start()
+                updateState(pluginId, PluginState.ACTIVE)
+                logger.info { "pluginId=$pluginId type=${info.descriptor.type} state=ACTIVE action=start" }
+            }.onFailure { e ->
+                updateState(pluginId, PluginState.FAILED, e)
+                logger.error(e) { "pluginId=$pluginId type=${info.descriptor.type} state=FAILED action=start" }
+            }
         }
     }
 
     public fun stopAllPlugins() {
-        // Stop publishers first, then subscribers.
-        orderedPluginsForStop()
-            .filter { it.descriptor.type == PluginType.PUBLISHER }
-            .forEach { stopPlugin(it.descriptor.id) }
+        synchronized(lifecycleLock) {
+            // Stop publishers first, then subscribers.
+            orderedPluginsForStop()
+                .filter { it.descriptor.type == PluginType.PUBLISHER }
+                .forEach { stopPlugin(it.descriptor.id) }
 
-        orderedPluginsForStop()
-            .filter { it.descriptor.type == PluginType.SUBSCRIBER }
-            .forEach { stopPlugin(it.descriptor.id) }
+            orderedPluginsForStop()
+                .filter { it.descriptor.type == PluginType.SUBSCRIBER }
+                .forEach { stopPlugin(it.descriptor.id) }
+        }
     }
 
     public fun stopPlugin(pluginId: String) {
-        val info = plugins[pluginId] ?: return
+        synchronized(lifecycleLock) {
+            val info = plugins[pluginId] ?: return
 
-        if (info.state == PluginState.STOPPED || info.state == PluginState.FAILED || info.state == PluginState.UNLOADED) {
-            return
+            if (info.state == PluginState.STOPPED || info.state == PluginState.FAILED || info.state == PluginState.UNLOADED) {
+                return
+            }
+
+            runCatching {
+                info.instance?.stop()
+                info.instance?.cleanup()
+                (info.classLoader as? URLClassLoader)?.close()
+                updateState(pluginId, PluginState.STOPPED)
+                logger.info { "pluginId=$pluginId type=${info.descriptor.type} state=STOPPED action=stop" }
+            }.onFailure { e ->
+                updateState(pluginId, PluginState.FAILED, e)
+                logger.error(e) { "pluginId=$pluginId type=${info.descriptor.type} state=FAILED action=stop" }
+            }
         }
+    }
 
-        runCatching {
-            info.instance?.stop()
-            info.instance?.cleanup()
-            (info.classLoader as? URLClassLoader)?.close()
-            updateState(pluginId, PluginState.STOPPED)
-            logger.info { "pluginId=$pluginId type=${info.descriptor.type} state=STOPPED action=stop" }
-        }.onFailure { e ->
-            updateState(pluginId, PluginState.FAILED, e)
-            logger.error(e) { "pluginId=$pluginId type=${info.descriptor.type} state=FAILED action=stop" }
+    public fun unloadPlugin(pluginId: String): Boolean {
+        synchronized(lifecycleLock) {
+            val exists = plugins.containsKey(pluginId)
+            if (!exists) return false
+
+            stopPlugin(pluginId)
+            val removed = plugins.remove(pluginId) != null
+            if (removed) {
+                logger.info { "pluginId=$pluginId state=UNLOADED action=unload" }
+            }
+            return removed
+        }
+    }
+
+    public fun reloadPlugin(pluginId: String): Boolean {
+        synchronized(lifecycleLock) {
+            unloadPlugin(pluginId)
+            val scanResult = scanner.scanForPlugins().firstOrNull { it.descriptor.id == pluginId }
+            if (scanResult == null) {
+                logger.warn { "pluginId=$pluginId action=reload result=not_found" }
+                return false
+            }
+
+            return runCatching {
+                loadPlugin(scanResult)
+                initAndStartPlugin(pluginId)
+                true
+            }.getOrElse {
+                logger.error(it) { "pluginId=$pluginId action=reload result=failed" }
+                false
+            }
         }
     }
 
     public fun dispatchMessageToSubscribers(event: MessageEvent) {
+        if (isShuttingDown) {
+            logger.warn { "eventId=${event.message.did} action=dispatch skipped=manager_shutting_down" }
+            return
+        }
         val eventId = event.message.did
         activeSubscriberPlugins().forEach { info ->
             val subscriber = info.instance as? SubscriberPlugin ?: return@forEach
-            scope.launch {
+            val job = scope.launch {
+                if (isShuttingDown) return@launch
                 subscriberSemaphore.withPermit {
                     runCatching { subscriber.onMessage(event) }
                         .onFailure {
@@ -138,11 +181,26 @@ public class PluginManager(
                         }
                 }
             }
+            inFlightDispatchJobs.add(job)
+            job.invokeOnCompletion {
+                inFlightDispatchJobs.remove(job)
+            }
         }
     }
 
     public fun shutdown() {
+        synchronized(lifecycleLock) {
+            if (isShuttingDown) return
+            isShuttingDown = true
+        }
         stopAllPlugins()
+        runBlocking {
+            withTimeoutOrNull(shutdownDrainTimeoutMs) {
+                while (inFlightDispatchJobs.isNotEmpty()) {
+                    inFlightDispatchJobs.toList().forEach { it.join() }
+                }
+            } ?: logger.warn { "action=shutdown result=dispatch_drain_timeout timeoutMs=$shutdownDrainTimeoutMs" }
+        }
         scope.cancel("Plugin manager shutdown")
     }
 
@@ -156,6 +214,40 @@ public class PluginManager(
 
     public fun getAllPlugins(): List<PluginInfo> {
         return plugins.values.toList()
+    }
+
+    private fun loadPlugin(scanResult: PluginScanner.ScanResult) {
+        val descriptor = scanResult.descriptor
+        require(!plugins.containsKey(descriptor.id)) { "Duplicated plugin id: ${descriptor.id}" }
+        validateApiVersion(descriptor.apiVersion)
+
+        val loaded = loader.load(descriptor, scanResult.jarFile.absolutePath)
+        val info = PluginInfo(
+            descriptor = descriptor,
+            state = PluginState.LOADED,
+            instance = loaded.instance,
+            classLoader = loaded.classLoader,
+            sourceJarPath = scanResult.jarFile.absolutePath,
+        )
+        plugins[descriptor.id] = info
+        logger.info {
+            "pluginId=${descriptor.id} type=${descriptor.type} state=LOADED apiVersion=${descriptor.apiVersion} action=load"
+        }
+    }
+
+    private fun validateApiVersion(apiVersion: String) {
+        val parsed = parseSemVer(apiVersion)
+            ?: throw IllegalArgumentException("Invalid apiVersion=$apiVersion, expected major.minor.patch")
+        require(parsed.major == 1) { "Unsupported apiVersion=$apiVersion, expected major=1" }
+    }
+
+    private fun parseSemVer(version: String): SemVer? {
+        val match = Regex("^(\\d+)\\.(\\d+)\\.(\\d+)$").matchEntire(version) ?: return null
+        return SemVer(
+            major = match.groupValues[1].toInt(),
+            minor = match.groupValues[2].toInt(),
+            patch = match.groupValues[3].toInt(),
+        )
     }
 
     private fun activeSubscriberPlugins(): List<PluginInfo> {
@@ -176,6 +268,12 @@ public class PluginManager(
         val current = plugins[pluginId] ?: return
         plugins[pluginId] = current.copy(state = state, error = error)
     }
+
+    private data class SemVer(
+        val major: Int,
+        val minor: Int,
+        val patch: Int,
+    )
 }
 
 public data class LoadResult(

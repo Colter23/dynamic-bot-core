@@ -1,26 +1,32 @@
-package top.colter.dynamic.task
+package top.colter.dynamic.core.task
+
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+
+public enum class TaskStatus {
+    IDLE,
+    RUNNING,
+    CANCELLED,
+    FAILED_LAST_ROUND,
+}
+
+public data class TaskSnapshot(
+    val id: String,
+    val status: TaskStatus,
+    val started: Boolean,
+    val lastRunAtMillis: Long?,
+    val lastSuccessAtMillis: Long?,
+    val runCount: Long,
+    val lastErrorSummary: String?,
+)
 
 public interface Tasker {
-    public companion object {
-        public val taskers: List<Tasker> by lazy {
-            Tasker::class.sealedSubclasses.flatMap { it.sealedSubclasses }.mapNotNull { it.objectInstance }
-        }
-        public fun startAll() {
-            taskers.forEach { it.start() }
-        }
-        public fun cancelAll() {
-            taskers.forEach { it.cancel() }
-        }
-    }
+    public val id: String
+    public val failureBackoff: Duration
+        get() = 5.seconds
 
-    public fun init() {}
-
-    public fun before() {}
+    public suspend fun init() {}
+    public suspend fun before() {}
     public suspend fun main()
-    public fun after() {}
-
-    //    fun start(delay: Int): Boolean
-    public fun start()
-    public fun cancel()
-
+    public suspend fun after() {}
 }

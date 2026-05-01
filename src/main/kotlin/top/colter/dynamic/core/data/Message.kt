@@ -9,5 +9,7 @@ public data class Message(
     val content: String,
     val link: String,
     val image: String,
-    val draw: String
+    val draw: String,
+    val targetType: String = "OTHER",
+    val targetId: String = "",
 )
