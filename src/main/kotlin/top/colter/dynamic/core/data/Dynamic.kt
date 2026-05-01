@@ -1,5 +1,7 @@
 package top.colter.dynamic.core.data
 
+import kotlinx.serialization.Serializable
+
 
 /**
  * 动态
@@ -20,9 +22,23 @@ public data class Dynamic(
     val media: DynamicMedia? = null,
     val additional: DynamicAdditional? = null,
 
+    val stats: DynamicStats? = null,
+
     val origin: Dynamic? = null
 )
 
+/**
+ * 统计
+ * @param like 点赞
+ * @param comment 评论
+ * @param forward 转发
+ */
+@Serializable
+public data class DynamicStats(
+    val like: String,
+    val comment: String,
+    val forward: String,
+)
 
 
 
