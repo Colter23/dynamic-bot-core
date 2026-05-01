@@ -164,10 +164,10 @@ public class PluginManager(
 
     public fun dispatchMessageToSubscribers(event: MessageEvent) {
         if (isShuttingDown) {
-            logger.warn { "eventId=${event.message.did} action=dispatch skipped=manager_shutting_down" }
+            logger.warn { "eventId=${event.message.id} action=dispatch skipped=manager_shutting_down" }
             return
         }
-        val eventId = event.message.did
+        val eventId = event.message.id
         activeSubscriberPlugins().forEach { info ->
             val subscriber = info.instance as? SubscriberPlugin ?: return@forEach
             val job = scope.launch {
