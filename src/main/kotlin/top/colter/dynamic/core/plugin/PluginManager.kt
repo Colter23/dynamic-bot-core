@@ -13,6 +13,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
+import top.colter.dynamic.core.event.CommandEvent
+import top.colter.dynamic.core.event.CommandResultEvent
 import top.colter.dynamic.core.event.MessageEvent
 import top.colter.dynamic.core.tools.logger
 import java.io.File
@@ -177,6 +179,56 @@ public class PluginManager(
                         .onFailure {
                             logger.error(it) {
                                 "pluginId=${info.descriptor.id} type=${info.descriptor.type} state=${info.state} eventId=$eventId action=dispatch"
+                            }
+                        }
+                }
+            }
+            inFlightDispatchJobs.add(job)
+            job.invokeOnCompletion {
+                inFlightDispatchJobs.remove(job)
+            }
+        }
+    }
+
+    public fun dispatchCommandToSubscribers(event: CommandEvent) {
+        if (isShuttingDown) {
+            logger.warn { "traceId=${event.traceId} action=dispatch_command skipped=manager_shutting_down" }
+            return
+        }
+        activeSubscriberPlugins().forEach { info ->
+            val subscriber = info.instance as? SubscriberPlugin ?: return@forEach
+            val job = scope.launch {
+                if (isShuttingDown) return@launch
+                subscriberSemaphore.withPermit {
+                    runCatching { subscriber.onCommand(event) }
+                        .onFailure {
+                            logger.error(it) {
+                                "pluginId=${info.descriptor.id} type=${info.descriptor.type} state=${info.state} traceId=${event.traceId} action=dispatch_command"
+                            }
+                        }
+                }
+            }
+            inFlightDispatchJobs.add(job)
+            job.invokeOnCompletion {
+                inFlightDispatchJobs.remove(job)
+            }
+        }
+    }
+
+    public fun dispatchCommandResultToSubscribers(event: CommandResultEvent) {
+        if (isShuttingDown) {
+            logger.warn { "traceId=${event.inReplyTo} action=dispatch_command_result skipped=manager_shutting_down" }
+            return
+        }
+        activeSubscriberPlugins().forEach { info ->
+            val subscriber = info.instance as? SubscriberPlugin ?: return@forEach
+            val job = scope.launch {
+                if (isShuttingDown) return@launch
+                subscriberSemaphore.withPermit {
+                    runCatching { subscriber.onCommandResult(event) }
+                        .onFailure {
+                            logger.error(it) {
+                                "pluginId=${info.descriptor.id} type=${info.descriptor.type} state=${info.state} traceId=${event.inReplyTo} action=dispatch_command_result"
                             }
                         }
                 }

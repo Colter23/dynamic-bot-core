@@ -2,17 +2,15 @@ package top.colter.dynamic.core.table
 
 import kotlinx.datetime.Clock
 import kotlinx.datetime.Instant
-import org.jetbrains.exposed.dao.id.EntityID
-import org.jetbrains.exposed.dao.id.IdTable
-import org.jetbrains.exposed.sql.Column
-import org.jetbrains.exposed.sql.kotlin.datetime.timestamp
+import org.jetbrains.exposed.v1.core.Column
+import org.jetbrains.exposed.v1.core.dao.id.IntIdTable
+import org.jetbrains.exposed.v1.datetime.xTimestamp
 import top.colter.dynamic.core.data.LazyImage
 import top.colter.dynamic.core.data.PublisherPlatform
 import top.colter.dynamic.core.table.LazyImageColumnType
 
 
-public object PublisherTable: IdTable<Int>("publisher") {
-    override val id: Column<EntityID<Int>> = integer("id").entityId().autoIncrement()
+public object PublisherTable: IntIdTable("publisher") {
 
     public val platform: Column<String> = varchar("platform", 50)
     public val userId: Column<String> = varchar(name = "user_id", length = 100)
@@ -25,7 +23,7 @@ public object PublisherTable: IdTable<Int>("publisher") {
     public val header: Column<LazyImage?> = registerColumn("header", LazyImageColumnType()).nullable()
     public val pendant: Column<LazyImage?> = registerColumn("pendant", LazyImageColumnType()).nullable()
 
-    public val createTime: Column<Instant> = timestamp(name = "create_time").default(Clock.System.now())
+    public val createTime: Column<Instant> = xTimestamp(name = "create_time").default(Clock.System.now())
     public val createUser: Column<Int> = integer(name = "create_user")
 }
 

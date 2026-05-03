@@ -1,6 +1,6 @@
 package top.colter.dynamic.core.table
 
-import org.jetbrains.exposed.sql.ColumnType
+import org.jetbrains.exposed.v1.core.ColumnType
 import top.colter.dynamic.core.data.LazyImage
 
 public class LazyImageColumnType: ColumnType<LazyImage>() {

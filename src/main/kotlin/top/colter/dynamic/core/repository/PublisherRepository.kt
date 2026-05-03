@@ -2,12 +2,16 @@ package top.colter.dynamic.core.repository
 
 import kotlinx.datetime.Clock
 import kotlinx.datetime.Instant
-import org.jetbrains.exposed.sql.*
-import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
-import org.jetbrains.exposed.sql.SqlExpressionBuilder.neq
-import org.jetbrains.exposed.sql.transactions.transaction
+import org.jetbrains.exposed.v1.core.ResultRow
+import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.neq
+import org.jetbrains.exposed.v1.jdbc.deleteWhere
+import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.selectAll
+import org.jetbrains.exposed.v1.jdbc.transactions.transaction
+import org.jetbrains.exposed.v1.jdbc.update
 import top.colter.dynamic.core.data.Publisher
-import top.colter.dynamic.core.table.PublisherPlatformTable
 import top.colter.dynamic.core.table.PublisherTable
 
 
@@ -52,7 +56,7 @@ public object PublisherRepository {
 
     public fun findById(id: Int): Publisher? {
         return transaction {
-            (PublisherTable innerJoin PublisherPlatformTable).select(PublisherTable.id eq id).firstOrNull()?.toPublisher()
+            PublisherTable.selectAll().where { PublisherTable.id eq id }.firstOrNull()?.toPublisher()
         }
     }
 
@@ -64,7 +68,7 @@ public object PublisherRepository {
 
     public fun findByUserId(uid: String): Publisher? {
         return transaction {
-            (PublisherTable innerJoin PublisherPlatformTable).select(PublisherTable.userId eq uid).firstOrNull()?.toPublisher()
+            PublisherTable.selectAll().where { PublisherTable.userId eq uid }.firstOrNull()?.toPublisher()
         }
     }
 
@@ -75,12 +79,19 @@ public object PublisherRepository {
     }
 
     public fun findAll(): List<Publisher> {
-        return PublisherTable.selectAll().toList().map { it.toPublisher() }
+        return transaction {
+            PublisherTable.selectAll().toList().map { it.toPublisher() }
+        }
     }
 
 
     public fun find(): List<Publisher> {
-        return PublisherTable.select(PublisherTable.subscribeNum neq 0,PublisherTable.state eq 1).map { it.toPublisher() }
+        return transaction {
+            PublisherTable
+                .selectAll()
+                .where { (PublisherTable.subscribeNum neq 0) and (PublisherTable.state eq 1) }
+                .map { it.toPublisher() }
+        }
     }
     
 }

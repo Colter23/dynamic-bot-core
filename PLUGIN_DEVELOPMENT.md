@@ -43,11 +43,42 @@ Lifecycle requirements:
 - `SubscriberPlugin` handlers run with bounded concurrency.
 - Plugins should avoid long blocking calls on default dispatchers; use dedicated IO dispatching if needed.
 
-## 5. Isolation and observability
+## 5. Core config service
+Core provides YAML config service for plugins:
+- config path: `app-data/config/<pluginId>.yml`
+- first `loadOrCreate` will auto-generate file using defaults
+- plugin ID supports `[a-zA-Z0-9._-]` only
+
+Main API:
+- `DefaultConfigService.loadOrCreate<T>(pluginId) { DefaultConfig() }`
+- `DefaultConfigService.save(pluginId, configObj, ConfigClass::class)`
+- `DefaultConfigService.reload(pluginId, ConfigClass::class)`
+- `DefaultConfigService.exists(pluginId)`
+
+Publisher sample:
+```kotlin
+val config = DefaultConfigService.loadOrCreate("bilibili-publisher") {
+    BilibiliPublisherConfig()
+}
+```
+
+Subscriber sample:
+```kotlin
+data class OneBotSubscriberConfig(
+    val endpoint: String = "http://127.0.0.1:3000",
+    val accessToken: String = "",
+)
+
+val config = DefaultConfigService.loadOrCreate("onebot-subscriber") {
+    OneBotSubscriberConfig()
+}
+```
+
+## 6. Isolation and observability
 - A single plugin failure should not affect other plugins.
 - Log with stable fields where possible: `pluginId`, `type`, `state`, `eventId`, `action`.
 
-## 6. Build and deploy
+## 7. Build and deploy
 1. Build plugin as JAR.
 2. Copy JAR into main-app `plugins/` directory.
 3. Start main-app; it scans and loads all plugins automatically.

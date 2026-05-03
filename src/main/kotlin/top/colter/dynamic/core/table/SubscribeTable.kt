@@ -1,7 +1,7 @@
 package top.colter.dynamic.core.table
 
-import org.jetbrains.exposed.dao.id.IntIdTable
-import org.jetbrains.exposed.sql.Column
+import org.jetbrains.exposed.v1.core.Column
+import org.jetbrains.exposed.v1.core.dao.id.IntIdTable
 
 
 public object SubscribeTable: IntIdTable("subscribe") {
