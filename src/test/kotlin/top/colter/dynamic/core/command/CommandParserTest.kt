@@ -18,6 +18,7 @@ class CommandParserTest {
         assertNotNull(parsed)
         assertEquals("help", parsed.commandName)
         assertEquals(emptyList(), parsed.args)
+        assertEquals(listOf("help"), parsed.tokens)
     }
 
     @Test
@@ -26,5 +27,6 @@ class CommandParserTest {
         assertNotNull(parsed)
         assertEquals("subscribe", parsed.commandName)
         assertEquals(listOf("bilibili", "123"), parsed.args)
+        assertEquals(listOf("subscribe", "bilibili", "123"), parsed.tokens)
     }
 }

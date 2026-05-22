@@ -25,5 +25,9 @@ public object PublisherTable: IntIdTable("publisher") {
 
     public val createTime: Column<Instant> = xTimestamp(name = "create_time").default(Clock.System.now())
     public val createUser: Column<Int> = integer(name = "create_user")
+
+    init {
+        uniqueIndex(platform, userId)
+    }
 }
 

@@ -8,12 +8,19 @@ import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.neq
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.insertAndGetId
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.jetbrains.exposed.v1.jdbc.update
 import top.colter.dynamic.core.data.Publisher
+import top.colter.dynamic.core.data.PublisherProfile
 import top.colter.dynamic.core.table.PublisherTable
 
+public data class UpsertResult<T>(
+    val value: T,
+    val created: Boolean,
+    val updated: Boolean,
+)
 
 public object PublisherRepository {
 
@@ -72,6 +79,16 @@ public object PublisherRepository {
         }
     }
 
+    public fun findByPlatformAndUserId(platform: String, userId: String): Publisher? {
+        return transaction {
+            PublisherTable
+                .selectAll()
+                .where { (PublisherTable.platform eq platform) and (PublisherTable.userId eq userId) }
+                .firstOrNull()
+                ?.toPublisher()
+        }
+    }
+
     public fun deleteByUserId(uid: String) {
         transaction {
             PublisherTable.deleteWhere { userId eq uid }
@@ -93,7 +110,66 @@ public object PublisherRepository {
                 .map { it.toPublisher() }
         }
     }
-    
+
+    public fun upsert(profile: PublisherProfile, createUser: Int = 0): UpsertResult<Publisher> {
+        val existed = findByPlatformAndUserId(profile.platform, profile.userId)
+        if (existed != null) {
+            val updatedPublisher = existed.copy(
+                platform = profile.platform,
+                type = profile.type,
+                userId = profile.userId,
+                name = profile.name,
+                official = profile.official,
+                state = profile.state,
+                face = profile.face,
+                header = profile.header,
+                pendant = profile.pendant,
+            )
+            val changed = updatedPublisher != existed
+            if (changed) {
+                update(updatedPublisher)
+            }
+            return UpsertResult(
+                value = updatedPublisher,
+                created = false,
+                updated = changed,
+            )
+        }
+
+        return transaction {
+            val now = Clock.System.now()
+            val id = PublisherTable.insertAndGetId {
+                it[platform] = profile.platform
+                it[userId] = profile.userId
+                it[name] = profile.name
+                it[official] = profile.official
+                it[state] = profile.state
+                it[face] = profile.face
+                it[header] = profile.header
+                it[pendant] = profile.pendant
+                it[createTime] = now
+                it[PublisherTable.createUser] = createUser
+            }.value
+            UpsertResult(
+                value = Publisher(
+                    id = id,
+                    platform = profile.platform,
+                    type = profile.type,
+                    userId = profile.userId,
+                    name = profile.name,
+                    official = profile.official,
+                    state = profile.state,
+                    face = profile.face,
+                    header = profile.header,
+                    pendant = profile.pendant,
+                    createTime = now.epochSeconds,
+                    createUser = createUser,
+                ),
+                created = true,
+                updated = false,
+            )
+        }
+    }
 }
 
 

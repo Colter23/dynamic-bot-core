@@ -77,38 +77,71 @@ public object SubscriberRepository {
         }
     }
 
-    public fun ensure(platform: String, userId: String, name: String): Subscriber {
+    public fun upsert(
+        platform: String,
+        userId: String,
+        name: String,
+        type: SubscriberType = SubscriberType.OTHER,
+        state: Int = 1,
+        createUser: Int = 0,
+    ): UpsertResult<Subscriber> {
         val existed = findByPlatformAndUserId(platform, userId)
         if (existed != null) {
-            if (existed.name != name || existed.state != 1) {
-                update(existed.copy(name = name, state = 1))
-                return existed.copy(name = name, state = 1)
+            val updatedSubscriber = existed.copy(
+                platform = platform,
+                type = type,
+                userId = userId,
+                name = name,
+                state = state,
+            )
+            val changed = updatedSubscriber != existed
+            if (changed) {
+                update(updatedSubscriber)
             }
-            return existed
+            return UpsertResult(
+                value = updatedSubscriber,
+                created = false,
+                updated = changed,
+            )
         }
 
         return transaction {
             val now = Instant.fromEpochSeconds(kotlinx.datetime.Clock.System.now().epochSeconds)
             val id = SubscriberTable.insertAndGetId {
-                it[type] = SubscriberType.OTHER
+                it[SubscriberTable.type] = type
                 it[SubscriberTable.platform] = platform
                 it[SubscriberTable.userId] = userId
                 it[SubscriberTable.name] = name
-                it[state] = 1
+                it[SubscriberTable.state] = state
                 it[createTime] = now
-                it[createUser] = 0
+                it[SubscriberTable.createUser] = createUser
             }.value
-            Subscriber(
-                id = id,
-                platform = platform,
-                type = SubscriberType.OTHER,
-                userId = userId,
-                name = name,
-                state = 1,
-                createTime = now.epochSeconds,
-                createUser = 0,
+            UpsertResult(
+                value = Subscriber(
+                    id = id,
+                    platform = platform,
+                    type = type,
+                    userId = userId,
+                    name = name,
+                    state = state,
+                    createTime = now.epochSeconds,
+                    createUser = createUser,
+                ),
+                created = true,
+                updated = false,
             )
         }
+    }
+
+    public fun ensure(platform: String, userId: String, name: String): Subscriber {
+        return upsert(
+            platform = platform,
+            userId = userId,
+            name = name,
+            type = SubscriberType.OTHER,
+            state = 1,
+            createUser = 0,
+        ).value
     }
 }
 

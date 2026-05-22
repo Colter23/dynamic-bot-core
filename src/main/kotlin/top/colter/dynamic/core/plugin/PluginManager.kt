@@ -13,6 +13,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
+import top.colter.dynamic.core.command.CommandRegistry
 import top.colter.dynamic.core.event.CommandEvent
 import top.colter.dynamic.core.event.CommandResultEvent
 import top.colter.dynamic.core.event.MessageEvent
@@ -87,9 +88,11 @@ public class PluginManager(
                 info.instance?.init()
                 updateState(pluginId, PluginState.INITIALIZED)
                 info.instance?.start()
+                registerCommands(info)
                 updateState(pluginId, PluginState.ACTIVE)
                 logger.info { "pluginId=$pluginId type=${info.descriptor.type} state=ACTIVE action=start" }
             }.onFailure { e ->
+                CommandRegistry.unregisterByOwner(pluginId)
                 updateState(pluginId, PluginState.FAILED, e)
                 logger.error(e) { "pluginId=$pluginId type=${info.descriptor.type} state=FAILED action=start" }
             }
@@ -114,10 +117,12 @@ public class PluginManager(
             val info = plugins[pluginId] ?: return
 
             if (info.state == PluginState.STOPPED || info.state == PluginState.FAILED || info.state == PluginState.UNLOADED) {
+                CommandRegistry.unregisterByOwner(pluginId)
                 return
             }
 
             runCatching {
+                CommandRegistry.unregisterByOwner(pluginId)
                 info.instance?.stop()
                 info.instance?.cleanup()
                 (info.classLoader as? URLClassLoader)?.close()
@@ -268,6 +273,12 @@ public class PluginManager(
         return plugins.values.toList()
     }
 
+    public fun findPlatformPublisherPlugin(platformId: String): PlatformPublisherPlugin? {
+        return activePublisherPlugins()
+            .mapNotNull { it.instance as? PlatformPublisherPlugin }
+            .firstOrNull { it.platformId.equals(platformId, ignoreCase = true) }
+    }
+
     private fun loadPlugin(scanResult: PluginScanner.ScanResult) {
         val descriptor = scanResult.descriptor
         require(!plugins.containsKey(descriptor.id)) { "Duplicated plugin id: ${descriptor.id}" }
@@ -306,6 +317,19 @@ public class PluginManager(
         return plugins.values
             .filter { it.descriptor.type == PluginType.SUBSCRIBER && it.state == PluginState.ACTIVE }
             .sortedBy { it.descriptor.id }
+    }
+
+    private fun activePublisherPlugins(): List<PluginInfo> {
+        return plugins.values
+            .filter { it.descriptor.type == PluginType.PUBLISHER && it.state == PluginState.ACTIVE }
+            .sortedBy { it.descriptor.id }
+    }
+
+    private fun registerCommands(info: PluginInfo) {
+        val contributor = info.instance as? CommandContributor ?: return
+        contributor.commandHandlers().forEach { handler ->
+            CommandRegistry.register(handler, info.descriptor.id)
+        }
     }
 
     private fun orderedPluginsForStart(): List<PluginInfo> {
