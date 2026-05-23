@@ -13,6 +13,11 @@ class CommandParserTest {
     }
 
     @Test
+    fun parseShouldReturnNullWhenPrefixIsOnlyPartialMatch() {
+        assertNull(CommandParser.parse("/dbx status", "/db"))
+    }
+
+    @Test
     fun parseShouldReturnHelpWhenNoSubCommand() {
         val parsed = CommandParser.parse("/db", "/db")
         assertNotNull(parsed)

@@ -9,10 +9,16 @@ public data class ParsedCommand(
 
 public object CommandParser {
     public fun parse(rawText: String, prefix: String): ParsedCommand? {
-        val trimmed = rawText.trim()
-        if (!trimmed.startsWith(prefix)) return null
+        val normalizedPrefix = prefix.trim()
+        if (normalizedPrefix.isBlank()) return null
 
-        val body = trimmed.removePrefix(prefix).trim()
+        val trimmed = rawText.trim()
+        if (!trimmed.startsWith(normalizedPrefix)) return null
+
+        val bodyWithBoundary = trimmed.removePrefix(normalizedPrefix)
+        if (bodyWithBoundary.isNotEmpty() && !bodyWithBoundary.first().isWhitespace()) return null
+
+        val body = bodyWithBoundary.trim()
         if (body.isBlank()) return ParsedCommand(tokens = listOf("help"))
 
         val parts = body.split(Regex("\\s+")).filter { it.isNotBlank() }

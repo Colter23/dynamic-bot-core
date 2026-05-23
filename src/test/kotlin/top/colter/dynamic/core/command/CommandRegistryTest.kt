@@ -1,7 +1,6 @@
 package top.colter.dynamic.core.command
 
 import top.colter.dynamic.core.data.CommandRole
-import top.colter.dynamic.core.event.CommandEvent
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -17,14 +16,14 @@ class CommandRegistryTest {
 
     @Test
     fun `match should prefer longest path`() {
-        CommandRegistry.register(FakeCommandHandler(CommandSpec(path = listOf("subscribe"), ownerPluginId = "main")))
+        CommandRegistry.register(FakeCommandHandler(CommandSpec(path = listOf("subscribe"))), "main")
         CommandRegistry.register(
             FakeCommandHandler(
                 CommandSpec(
                     path = listOf("subscribe", "check"),
-                    ownerPluginId = "main",
                 )
-            )
+            ),
+            "main",
         )
 
         val match = CommandRegistry.match(listOf("subscribe", "check", "bilibili", "123"))
@@ -40,18 +39,18 @@ class CommandRegistryTest {
             FakeCommandHandler(
                 CommandSpec(
                     path = listOf("help"),
-                    ownerPluginId = "main",
                 )
-            )
+            ),
+            "main",
         )
         CommandRegistry.register(
             FakeCommandHandler(
                 CommandSpec(
                     path = listOf("status"),
                     requiredRole = CommandRole.ADMIN,
-                    ownerPluginId = "main",
                 )
-            )
+            ),
+            "main",
         )
 
         val userCommands = CommandRegistry.visibleCommandsFor(CommandRole.USER).map { it.path.joinToString(" ") }
@@ -63,8 +62,8 @@ class CommandRegistryTest {
 
     @Test
     fun `unregisterByOwner should remove contributed commands`() {
-        CommandRegistry.register(FakeCommandHandler(CommandSpec(path = listOf("help"), ownerPluginId = "main")))
-        CommandRegistry.register(FakeCommandHandler(CommandSpec(path = listOf("sync"), ownerPluginId = "plugin-a")))
+        CommandRegistry.register(FakeCommandHandler(CommandSpec(path = listOf("help"))), "main")
+        CommandRegistry.register(FakeCommandHandler(CommandSpec(path = listOf("sync"))), "plugin-a")
 
         val removed = CommandRegistry.unregisterByOwner("plugin-a")
 
@@ -76,7 +75,7 @@ class CommandRegistryTest {
     private class FakeCommandHandler(
         override val spec: CommandSpec,
     ) : CommandHandler {
-        override suspend fun handle(event: CommandEvent): CommandExecutionResult {
+        override suspend fun handle(invocation: CommandInvocation): CommandExecutionResult {
             return CommandExecutionResult(CommandExecutionStatus.SUCCESS, "ok")
         }
     }

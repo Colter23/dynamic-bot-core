@@ -1,6 +1,5 @@
 package top.colter.dynamic.core.plugin
 
-import top.colter.dynamic.core.event.CommandEvent
 import top.colter.dynamic.core.event.CommandResultEvent
 import top.colter.dynamic.core.event.MessageEvent
 
@@ -11,12 +10,10 @@ public interface Plugin {
     public fun cleanup()
 }
 
-public interface PublisherPlugin : Plugin
+public interface DynamicSourcePlugin : Plugin
 
-public interface SubscriberPlugin : Plugin {
+public interface MessageSinkPlugin : Plugin {
     public suspend fun onMessage(event: MessageEvent) {}
-
-    public suspend fun onCommand(event: CommandEvent) {}
 
     public suspend fun onCommandResult(event: CommandResultEvent) {}
 }

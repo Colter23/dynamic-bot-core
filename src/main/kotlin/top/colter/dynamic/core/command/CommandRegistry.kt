@@ -3,25 +3,21 @@ package top.colter.dynamic.core.command
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
 import top.colter.dynamic.core.data.CommandRole
-import top.colter.dynamic.core.event.CommandEvent
 
 public object CommandRegistry {
     private data class RegisteredCommand(
         val handler: CommandHandler,
         val spec: CommandSpec,
+        val ownerPluginId: String,
         val order: Long,
     )
 
     private val registrations: MutableList<RegisteredCommand> = CopyOnWriteArrayList()
     private val sequence: AtomicLong = AtomicLong(0)
 
-    public fun register(handler: CommandHandler) {
-        register(handler, handler.spec.ownerPluginId)
-    }
-
     public fun register(handler: CommandHandler, ownerPluginId: String) {
-        val wrappedHandler = handler.withOwner(ownerPluginId)
-        val spec = wrappedHandler.spec
+        val spec = handler.spec
+        validateOwner(ownerPluginId)
         validateSpec(spec)
         val newPaths = normalizedPaths(spec)
 
@@ -35,16 +31,17 @@ public object CommandRegistry {
                 }
             }
             registrations += RegisteredCommand(
-                handler = wrappedHandler,
+                handler = handler,
                 spec = spec,
+                ownerPluginId = ownerPluginId,
                 order = sequence.incrementAndGet(),
             )
         }
     }
 
     public fun unregisterByOwner(ownerPluginId: String): Int {
-        val removed = registrations.count { it.spec.ownerPluginId == ownerPluginId }
-        registrations.removeIf { it.spec.ownerPluginId == ownerPluginId }
+        val removed = registrations.count { it.ownerPluginId == ownerPluginId }
+        registrations.removeIf { it.ownerPluginId == ownerPluginId }
         return removed
     }
 
@@ -87,7 +84,7 @@ public object CommandRegistry {
     public fun listCommands(): List<CommandSpec> {
         return registrations
             .map { it.spec }
-            .distinctBy { "${it.ownerPluginId}:${normalizePath(it.path).joinToString(" ")}" }
+            .distinctBy { normalizePath(it.path).joinToString(" ") }
             .sortedBy { normalizePath(it.path).joinToString(" ") }
     }
 
@@ -96,8 +93,11 @@ public object CommandRegistry {
         sequence.set(0)
     }
 
+    private fun validateOwner(ownerPluginId: String) {
+        require(ownerPluginId.isNotBlank()) { "Command ownerPluginId cannot be blank" }
+    }
+
     private fun validateSpec(spec: CommandSpec) {
-        require(spec.ownerPluginId.isNotBlank()) { "Command ownerPluginId cannot be blank" }
         require(spec.path.isNotEmpty()) { "Command path cannot be empty" }
         require(spec.path.all { it.isNotBlank() }) { "Command path cannot contain blank segments" }
         require(spec.aliases.all { alias -> alias.isNotEmpty() && alias.all { it.isNotBlank() } }) {
@@ -111,17 +111,5 @@ public object CommandRegistry {
 
     private fun normalizePath(path: List<String>): List<String> {
         return path.map { it.lowercase() }
-    }
-
-    private fun CommandHandler.withOwner(ownerPluginId: String): CommandHandler {
-        if (spec.ownerPluginId == ownerPluginId) return this
-        val delegate = this
-        return object : CommandHandler {
-            override val spec: CommandSpec = delegate.spec.copy(ownerPluginId = ownerPluginId)
-
-            override suspend fun handle(event: CommandEvent): CommandExecutionResult {
-                return delegate.handle(event)
-            }
-        }
     }
 }

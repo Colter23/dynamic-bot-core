@@ -5,15 +5,16 @@ public data class PluginDescriptor(
     val name: String,
     val version: String,
     val mainClass: String,
-    val type: PluginType,
-    val apiVersion: String = "1.1.0",
+    val capabilities: Set<PluginCapability>,
+    val apiVersion: String = "2.0.0",
     val description: String = "",
     val author: String = "",
 )
 
-public enum class PluginType {
-    PUBLISHER,
-    SUBSCRIBER,
+public enum class PluginCapability {
+    DYNAMIC_SOURCE,
+    MESSAGE_SINK,
+    COMMAND_CONTRIBUTOR,
 }
 
 public enum class PluginState {

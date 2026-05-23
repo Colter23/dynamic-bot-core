@@ -3,9 +3,12 @@
 ## 1. Overview
 The main application loads plugin JAR files from the `plugins/` directory.
 
-Supported plugin types:
-- `PUBLISHER`: implements `PublisherPlugin` and emits `DynamicEvent`.
-- `SUBSCRIBER`: implements `SubscriberPlugin` and consumes `MessageEvent`.
+Plugins declare capabilities instead of a single type:
+- `DYNAMIC_SOURCE`: detects dynamics on non-IM platforms and emits `DynamicEvent`.
+- `MESSAGE_SINK`: consumes outgoing `MessageEvent` and `CommandResultEvent` for IM platforms.
+- `COMMAND_CONTRIBUTOR`: contributes command handlers to the main command registry.
+
+This keeps platform adapters small: IM plugins convert incoming text to raw `CommandEvent`, while the main application owns command prefix parsing and permission checks.
 
 ## 2. plugin.yml
 Each plugin JAR must contain `plugin.yml` in the root of JAR resources.
@@ -15,16 +18,27 @@ Required fields:
 - `name`: plugin display name.
 - `version`: plugin version.
 - `mainClass`: fully-qualified main class.
-- `type`: `PUBLISHER` or `SUBSCRIBER`.
+- `capabilities`: one or more values from `DYNAMIC_SOURCE`, `MESSAGE_SINK`, `COMMAND_CONTRIBUTOR`.
 
 Optional fields:
-- `apiVersion`: plugin API version, defaults to `1.1.0`.
+- `apiVersion`: plugin API version, defaults to `2.0.0`.
 - `description`
 - `author`
 
+Example:
+```yaml
+id: onebot-subscriber
+name: OneBot Subscriber Plugin
+version: 0.0.1
+mainClass: top.colter.dynamic.onebot.OneBotSubscriberPlugin
+capabilities:
+  - MESSAGE_SINK
+apiVersion: 2.0.0
+```
+
 Version policy:
 - `apiVersion` must use semantic version format `major.minor.patch`.
-- Current core accepts `major=1` only.
+- Current core accepts `major=2` only.
 
 ## 3. Lifecycle
 All plugins implement `Plugin` lifecycle:
@@ -36,16 +50,49 @@ All plugins implement `Plugin` lifecycle:
 Lifecycle requirements:
 - `start()` and `stop()` must be idempotent.
 - Exceptions in plugin logic must be handled and logged; do not crash the process.
-- `stop()`/`cleanup()` must release resources (threads, timers, IO handles).
+- `stop()`/`cleanup()` must release resources such as threads, timers, and IO handles.
 
-## 4. Threading and event model
+## 4. Capability Contracts
+`DYNAMIC_SOURCE` plugins implement `DynamicSourcePlugin`. Platform source plugins that support user profile lookup, follow state, or login can implement `PlatformPublisherPlugin`.
+
+`MESSAGE_SINK` plugins implement `MessageSinkPlugin` and receive:
+- `onMessage(MessageEvent)` for rendered dynamic messages.
+- `onCommandResult(CommandResultEvent)` for command replies.
+
+Incoming IM text should be broadcast as `CommandEvent` with raw text and sender context. Do not parse the command prefix or decide admin permissions in the sink plugin.
+
+`COMMAND_CONTRIBUTOR` plugins implement `CommandContributor`; the manager registers contributed handlers under the plugin id and unregisters them on stop.
+
+## 5. Command And Permission Model
+The main application owns command configuration:
+- command prefix
+- permission rules
+- command registry and dispatch
+
+Command handlers receive `CommandInvocation`, which already contains matched path, arguments, sender context, and resolved role. A handler should declare its minimum role in `CommandSpec.requiredRole`.
+
+Permission rules are configured in the main config, for example:
+```yaml
+command:
+  prefix: /db
+  permissions:
+    - platform: onebot
+      senderId: "123456"
+      role: ADMIN
+```
+
+`platform`, `chatId`, and `senderId` support `*` as a wildcard. `chatType` may be omitted to match all chat types.
+
+## 6. Threading And Event Model
 - Event delivery is asynchronous.
-- `SubscriberPlugin` handlers run with bounded concurrency.
+- `MESSAGE_SINK` handlers run with bounded concurrency.
+- Sinks start before sources so outputs are ready before source polling begins.
+- Sources stop before sinks during shutdown.
 - Plugins should avoid long blocking calls on default dispatchers; use dedicated IO dispatching if needed.
 
-## 5. Core config service
+## 7. Core Config Service
 Core provides YAML config service for plugins:
-- config path: `app-data/config/<pluginId>.yml`
+- config path: `config/<pluginId>.yml`
 - first `loadOrCreate` will auto-generate file using defaults
 - plugin ID supports `[a-zA-Z0-9._-]` only
 
@@ -55,30 +102,11 @@ Main API:
 - `DefaultConfigService.reload(pluginId, ConfigClass::class)`
 - `DefaultConfigService.exists(pluginId)`
 
-Publisher sample:
-```kotlin
-val config = DefaultConfigService.loadOrCreate("bilibili-publisher") {
-    BilibiliPublisherConfig()
-}
-```
-
-Subscriber sample:
-```kotlin
-data class OneBotSubscriberConfig(
-    val endpoint: String = "http://127.0.0.1:3000",
-    val accessToken: String = "",
-)
-
-val config = DefaultConfigService.loadOrCreate("onebot-subscriber") {
-    OneBotSubscriberConfig()
-}
-```
-
-## 6. Isolation and observability
+## 8. Isolation And Observability
 - A single plugin failure should not affect other plugins.
-- Log with stable fields where possible: `pluginId`, `type`, `state`, `eventId`, `action`.
+- Log with stable fields where possible: `pluginId`, `capabilities`, `state`, `eventId`, `action`.
 
-## 7. Build and deploy
+## 9. Build And Deploy
 1. Build plugin as JAR.
 2. Copy JAR into main-app `plugins/` directory.
 3. Start main-app; it scans and loads all plugins automatically.

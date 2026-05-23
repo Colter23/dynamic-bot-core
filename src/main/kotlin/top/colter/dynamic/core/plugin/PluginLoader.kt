@@ -13,7 +13,7 @@ public class PluginLoader {
             val instance = pluginClass.getDeclaredConstructor().newInstance() as? Plugin
                 ?: throw IllegalArgumentException("Class ${descriptor.mainClass} does not implement Plugin")
 
-            validatePluginType(descriptor, instance)
+            validatePluginCapabilities(descriptor, instance)
             return LoadedPlugin(instance, classLoader)
         } catch (e: Throwable) {
             runCatching { classLoader.close() }
@@ -22,14 +22,22 @@ public class PluginLoader {
         }
     }
 
-    private fun validatePluginType(descriptor: PluginDescriptor, instance: Plugin) {
-        when (descriptor.type) {
-            PluginType.PUBLISHER -> require(instance is PublisherPlugin) {
-                "Plugin ${descriptor.id} has type PUBLISHER but does not implement PublisherPlugin"
-            }
+    private fun validatePluginCapabilities(descriptor: PluginDescriptor, instance: Plugin) {
+        require(descriptor.capabilities.isNotEmpty()) { "Plugin ${descriptor.id} must declare at least one capability" }
 
-            PluginType.SUBSCRIBER -> require(instance is SubscriberPlugin) {
-                "Plugin ${descriptor.id} has type SUBSCRIBER but does not implement SubscriberPlugin"
+        descriptor.capabilities.forEach { capability ->
+            when (capability) {
+                PluginCapability.DYNAMIC_SOURCE -> require(instance is DynamicSourcePlugin) {
+                    "Plugin ${descriptor.id} declares DYNAMIC_SOURCE but does not implement DynamicSourcePlugin"
+                }
+
+                PluginCapability.MESSAGE_SINK -> require(instance is MessageSinkPlugin) {
+                    "Plugin ${descriptor.id} declares MESSAGE_SINK but does not implement MessageSinkPlugin"
+                }
+
+                PluginCapability.COMMAND_CONTRIBUTOR -> require(instance is CommandContributor) {
+                    "Plugin ${descriptor.id} declares COMMAND_CONTRIBUTOR but does not implement CommandContributor"
+                }
             }
         }
     }

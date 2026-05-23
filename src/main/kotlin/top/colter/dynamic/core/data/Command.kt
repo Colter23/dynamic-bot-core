@@ -20,7 +20,6 @@ public data class CommandContext(
     val chatType: ChatType,
     val chatId: String,
     val senderId: String,
-    val role: CommandRole = CommandRole.USER,
 )
 
 public data class CommandTarget(

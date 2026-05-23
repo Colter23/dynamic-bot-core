@@ -14,7 +14,6 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import top.colter.dynamic.core.command.CommandRegistry
-import top.colter.dynamic.core.event.CommandEvent
 import top.colter.dynamic.core.event.CommandResultEvent
 import top.colter.dynamic.core.event.MessageEvent
 import top.colter.dynamic.core.tools.logger
@@ -25,18 +24,19 @@ import java.util.concurrent.ConcurrentHashMap
 public class PluginManager(
     pluginDirPath: String = "plugins",
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
-    private val subscriberMaxConcurrency: Int = 4,
+    private val sinkMaxConcurrency: Int = 4,
     private val shutdownDrainTimeoutMs: Long = 5000,
 ) {
     private val pluginDir: File = File(pluginDirPath)
     private val objectMapper: ObjectMapper = ObjectMapper(YAMLFactory()).registerKotlinModule()
-    private val scanner = PluginScanner(pluginDir, objectMapper)
-    private val loader = PluginLoader()
-    private val subscriberSemaphore = Semaphore(subscriberMaxConcurrency)
+    private val scanner: PluginScanner = PluginScanner(pluginDir, objectMapper)
+    private val loader: PluginLoader = PluginLoader()
+    private val sinkSemaphore: Semaphore = Semaphore(sinkMaxConcurrency)
 
     private val plugins = ConcurrentHashMap<String, PluginInfo>()
     private val inFlightDispatchJobs = ConcurrentHashMap.newKeySet<Job>()
     private val lifecycleLock: Any = Any()
+
     @Volatile
     private var isShuttingDown: Boolean = false
 
@@ -52,7 +52,9 @@ public class PluginManager(
                     result.loadedPlugins.add(descriptor.id)
                 }.onFailure { e ->
                     result.failedPlugins[descriptor.id] = e.message ?: e::class.simpleName ?: "Unknown error"
-                    logger.error(e) { "pluginId=${descriptor.id} type=${descriptor.type} state=FAILED action=load" }
+                    logger.error(e) {
+                        "pluginId=${descriptor.id} capabilities=${descriptor.capabilities} state=FAILED action=load"
+                    }
                 }
             }
 
@@ -75,12 +77,16 @@ public class PluginManager(
             val info = plugins[pluginId] ?: return
 
             if (info.state == PluginState.STOPPED) {
-                logger.warn { "pluginId=$pluginId type=${info.descriptor.type} state=STOPPED action=start denied=reload_required" }
+                logger.warn {
+                    "pluginId=$pluginId capabilities=${info.descriptor.capabilities} state=STOPPED action=start denied=reload_required"
+                }
                 return
             }
 
             if (info.state != PluginState.LOADED) {
-                logger.warn { "pluginId=$pluginId type=${info.descriptor.type} state=${info.state} action=start skipped" }
+                logger.warn {
+                    "pluginId=$pluginId capabilities=${info.descriptor.capabilities} state=${info.state} action=start skipped"
+                }
                 return
             }
 
@@ -90,25 +96,24 @@ public class PluginManager(
                 info.instance?.start()
                 registerCommands(info)
                 updateState(pluginId, PluginState.ACTIVE)
-                logger.info { "pluginId=$pluginId type=${info.descriptor.type} state=ACTIVE action=start" }
+                logger.info {
+                    "pluginId=$pluginId capabilities=${info.descriptor.capabilities} state=ACTIVE action=start"
+                }
             }.onFailure { e ->
                 CommandRegistry.unregisterByOwner(pluginId)
                 updateState(pluginId, PluginState.FAILED, e)
-                logger.error(e) { "pluginId=$pluginId type=${info.descriptor.type} state=FAILED action=start" }
+                logger.error(e) {
+                    "pluginId=$pluginId capabilities=${info.descriptor.capabilities} state=FAILED action=start"
+                }
             }
         }
     }
 
     public fun stopAllPlugins() {
         synchronized(lifecycleLock) {
-            // Stop publishers first, then subscribers.
-            orderedPluginsForStop()
-                .filter { it.descriptor.type == PluginType.PUBLISHER }
-                .forEach { stopPlugin(it.descriptor.id) }
-
-            orderedPluginsForStop()
-                .filter { it.descriptor.type == PluginType.SUBSCRIBER }
-                .forEach { stopPlugin(it.descriptor.id) }
+            orderedPluginsForStop().forEach { info ->
+                stopPlugin(info.descriptor.id)
+            }
         }
     }
 
@@ -127,10 +132,14 @@ public class PluginManager(
                 info.instance?.cleanup()
                 (info.classLoader as? URLClassLoader)?.close()
                 updateState(pluginId, PluginState.STOPPED)
-                logger.info { "pluginId=$pluginId type=${info.descriptor.type} state=STOPPED action=stop" }
+                logger.info {
+                    "pluginId=$pluginId capabilities=${info.descriptor.capabilities} state=STOPPED action=stop"
+                }
             }.onFailure { e ->
                 updateState(pluginId, PluginState.FAILED, e)
-                logger.error(e) { "pluginId=$pluginId type=${info.descriptor.type} state=FAILED action=stop" }
+                logger.error(e) {
+                    "pluginId=$pluginId capabilities=${info.descriptor.capabilities} state=FAILED action=stop"
+                }
             }
         }
     }
@@ -169,21 +178,22 @@ public class PluginManager(
         }
     }
 
-    public fun dispatchMessageToSubscribers(event: MessageEvent) {
+    public fun dispatchMessageToSinks(event: MessageEvent) {
         if (isShuttingDown) {
             logger.warn { "eventId=${event.message.id} action=dispatch skipped=manager_shutting_down" }
             return
         }
+
         val eventId = event.message.id
-        activeSubscriberPlugins().forEach { info ->
-            val subscriber = info.instance as? SubscriberPlugin ?: return@forEach
+        activeMessageSinkPlugins().forEach { info ->
+            val sink = info.instance as? MessageSinkPlugin ?: return@forEach
             val job = scope.launch {
                 if (isShuttingDown) return@launch
-                subscriberSemaphore.withPermit {
-                    runCatching { subscriber.onMessage(event) }
+                sinkSemaphore.withPermit {
+                    runCatching { sink.onMessage(event) }
                         .onFailure {
                             logger.error(it) {
-                                "pluginId=${info.descriptor.id} type=${info.descriptor.type} state=${info.state} eventId=$eventId action=dispatch"
+                                "pluginId=${info.descriptor.id} capabilities=${info.descriptor.capabilities} state=${info.state} eventId=$eventId action=dispatch"
                             }
                         }
                 }
@@ -195,45 +205,21 @@ public class PluginManager(
         }
     }
 
-    public fun dispatchCommandToSubscribers(event: CommandEvent) {
-        if (isShuttingDown) {
-            logger.warn { "traceId=${event.traceId} action=dispatch_command skipped=manager_shutting_down" }
-            return
-        }
-        activeSubscriberPlugins().forEach { info ->
-            val subscriber = info.instance as? SubscriberPlugin ?: return@forEach
-            val job = scope.launch {
-                if (isShuttingDown) return@launch
-                subscriberSemaphore.withPermit {
-                    runCatching { subscriber.onCommand(event) }
-                        .onFailure {
-                            logger.error(it) {
-                                "pluginId=${info.descriptor.id} type=${info.descriptor.type} state=${info.state} traceId=${event.traceId} action=dispatch_command"
-                            }
-                        }
-                }
-            }
-            inFlightDispatchJobs.add(job)
-            job.invokeOnCompletion {
-                inFlightDispatchJobs.remove(job)
-            }
-        }
-    }
-
-    public fun dispatchCommandResultToSubscribers(event: CommandResultEvent) {
+    public fun dispatchCommandResultToSinks(event: CommandResultEvent) {
         if (isShuttingDown) {
             logger.warn { "traceId=${event.inReplyTo} action=dispatch_command_result skipped=manager_shutting_down" }
             return
         }
-        activeSubscriberPlugins().forEach { info ->
-            val subscriber = info.instance as? SubscriberPlugin ?: return@forEach
+
+        activeMessageSinkPlugins().forEach { info ->
+            val sink = info.instance as? MessageSinkPlugin ?: return@forEach
             val job = scope.launch {
                 if (isShuttingDown) return@launch
-                subscriberSemaphore.withPermit {
-                    runCatching { subscriber.onCommandResult(event) }
+                sinkSemaphore.withPermit {
+                    runCatching { sink.onCommandResult(event) }
                         .onFailure {
                             logger.error(it) {
-                                "pluginId=${info.descriptor.id} type=${info.descriptor.type} state=${info.state} traceId=${event.inReplyTo} action=dispatch_command_result"
+                                "pluginId=${info.descriptor.id} capabilities=${info.descriptor.capabilities} state=${info.state} traceId=${event.inReplyTo} action=dispatch_command_result"
                             }
                         }
                 }
@@ -261,12 +247,12 @@ public class PluginManager(
         scope.cancel("Plugin manager shutdown")
     }
 
-    public fun getPublisherPlugins(): List<PluginInfo> {
-        return plugins.values.filter { it.descriptor.type == PluginType.PUBLISHER }
+    public fun getDynamicSourcePlugins(): List<PluginInfo> {
+        return plugins.values.filter { PluginCapability.DYNAMIC_SOURCE in it.descriptor.capabilities }
     }
 
-    public fun getSubscriberPlugins(): List<PluginInfo> {
-        return plugins.values.filter { it.descriptor.type == PluginType.SUBSCRIBER }
+    public fun getMessageSinkPlugins(): List<PluginInfo> {
+        return plugins.values.filter { PluginCapability.MESSAGE_SINK in it.descriptor.capabilities }
     }
 
     public fun getAllPlugins(): List<PluginInfo> {
@@ -274,7 +260,7 @@ public class PluginManager(
     }
 
     public fun findPlatformPublisherPlugin(platformId: String): PlatformPublisherPlugin? {
-        return activePublisherPlugins()
+        return activeDynamicSourcePlugins()
             .mapNotNull { it.instance as? PlatformPublisherPlugin }
             .firstOrNull { it.platformId.equals(platformId, ignoreCase = true) }
     }
@@ -294,14 +280,14 @@ public class PluginManager(
         )
         plugins[descriptor.id] = info
         logger.info {
-            "pluginId=${descriptor.id} type=${descriptor.type} state=LOADED apiVersion=${descriptor.apiVersion} action=load"
+            "pluginId=${descriptor.id} capabilities=${descriptor.capabilities} state=LOADED apiVersion=${descriptor.apiVersion} action=load"
         }
     }
 
     private fun validateApiVersion(apiVersion: String) {
         val parsed = parseSemVer(apiVersion)
             ?: throw IllegalArgumentException("Invalid apiVersion=$apiVersion, expected major.minor.patch")
-        require(parsed.major == 1) { "Unsupported apiVersion=$apiVersion, expected major=1" }
+        require(parsed.major == 2) { "Unsupported apiVersion=$apiVersion, expected major=2" }
     }
 
     private fun parseSemVer(version: String): SemVer? {
@@ -313,19 +299,20 @@ public class PluginManager(
         )
     }
 
-    private fun activeSubscriberPlugins(): List<PluginInfo> {
+    private fun activeMessageSinkPlugins(): List<PluginInfo> {
         return plugins.values
-            .filter { it.descriptor.type == PluginType.SUBSCRIBER && it.state == PluginState.ACTIVE }
+            .filter { PluginCapability.MESSAGE_SINK in it.descriptor.capabilities && it.state == PluginState.ACTIVE }
             .sortedBy { it.descriptor.id }
     }
 
-    private fun activePublisherPlugins(): List<PluginInfo> {
+    private fun activeDynamicSourcePlugins(): List<PluginInfo> {
         return plugins.values
-            .filter { it.descriptor.type == PluginType.PUBLISHER && it.state == PluginState.ACTIVE }
+            .filter { PluginCapability.DYNAMIC_SOURCE in it.descriptor.capabilities && it.state == PluginState.ACTIVE }
             .sortedBy { it.descriptor.id }
     }
 
     private fun registerCommands(info: PluginInfo) {
+        if (PluginCapability.COMMAND_CONTRIBUTOR !in info.descriptor.capabilities) return
         val contributor = info.instance as? CommandContributor ?: return
         contributor.commandHandlers().forEach { handler ->
             CommandRegistry.register(handler, info.descriptor.id)
@@ -333,11 +320,29 @@ public class PluginManager(
     }
 
     private fun orderedPluginsForStart(): List<PluginInfo> {
-        return plugins.values.sortedWith(compareBy<PluginInfo> { it.descriptor.type.name }.thenBy { it.descriptor.id })
+        return plugins.values.sortedWith(compareBy<PluginInfo> { startPriority(it) }.thenBy { it.descriptor.id })
     }
 
     private fun orderedPluginsForStop(): List<PluginInfo> {
-        return plugins.values.sortedByDescending { it.descriptor.id }
+        return plugins.values.sortedWith(compareBy<PluginInfo> { stopPriority(it) }.thenByDescending { it.descriptor.id })
+    }
+
+    private fun startPriority(info: PluginInfo): Int {
+        return when {
+            PluginCapability.MESSAGE_SINK in info.descriptor.capabilities -> 0
+            PluginCapability.COMMAND_CONTRIBUTOR in info.descriptor.capabilities -> 10
+            PluginCapability.DYNAMIC_SOURCE in info.descriptor.capabilities -> 20
+            else -> 100
+        }
+    }
+
+    private fun stopPriority(info: PluginInfo): Int {
+        return when {
+            PluginCapability.DYNAMIC_SOURCE in info.descriptor.capabilities -> 0
+            PluginCapability.COMMAND_CONTRIBUTOR in info.descriptor.capabilities -> 10
+            PluginCapability.MESSAGE_SINK in info.descriptor.capabilities -> 20
+            else -> 100
+        }
     }
 
     private fun updateState(pluginId: String, state: PluginState, error: Throwable? = null) {
