@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory
 import com.fasterxml.jackson.module.kotlin.registerKotlinModule
+import com.sun.org.apache.bcel.internal.util.Args.require
 import top.colter.dynamic.core.tools.logger
 import java.nio.file.Files
 import java.nio.file.Path
@@ -27,7 +28,7 @@ public object DefaultConfigService : ConfigService {
         .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
 
     private val lockMap: ConcurrentHashMap<String, Any> = ConcurrentHashMap()
-    private val baseDir: Path = Paths.get("app-data", "config")
+    private val baseDir: Path = Paths.get("config")
 
     override fun <T : Any> loadOrCreate(pluginId: String, clazz: KClass<T>, defaultProvider: () -> T): T {
         val path = resolvePath(pluginId)

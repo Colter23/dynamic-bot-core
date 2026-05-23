@@ -29,6 +29,7 @@ public data class CommandExecutionResult(
     val status: CommandExecutionStatus,
     val message: String,
     val chain: List<MessageChain>? = null,
+    val afterReply: (suspend () -> Unit)? = null,
 )
 
 public enum class CommandExecutionStatus {

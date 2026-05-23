@@ -11,11 +11,10 @@ public interface PublisherLoginProvider {
         )
     }
 
-    public suspend fun startQrLogin(): PublisherQrLoginChallenge? {
-        return null
-    }
-
-    public suspend fun pollQrLogin(sessionId: String): PublisherLoginResult {
+    public suspend fun loginByQrCode(
+        onQrCode: suspend (PublisherQrLoginChallenge) -> Unit,
+        onStatusChanged: suspend (PublisherLoginResult) -> Unit = { _ -> },
+    ): PublisherLoginResult {
         return PublisherLoginResult(
             status = PublisherLoginStatus.UNSUPPORTED,
             message = "QR code login is unsupported",
@@ -48,7 +47,6 @@ public data class PublisherLoginResult(
 )
 
 public data class PublisherQrLoginChallenge(
-    val sessionId: String,
     val qrContent: String,
     val expiresAtEpochSeconds: Long? = null,
     val message: String? = null,
