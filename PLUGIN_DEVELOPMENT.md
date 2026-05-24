@@ -27,10 +27,10 @@ Optional fields:
 
 Example:
 ```yaml
-id: onebot-subscriber
-name: OneBot Subscriber Plugin
+id: onebot-gateway
+name: OneBot Gateway Plugin
 version: 0.0.1
-mainClass: top.colter.dynamic.onebot.OneBotSubscriberPlugin
+mainClass: top.colter.dynamic.onebot.OneBotGatewayPlugin
 capabilities:
   - MESSAGE_SINK
 apiVersion: 2.0.0
