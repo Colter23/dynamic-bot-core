@@ -5,6 +5,7 @@ import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.jetbrains.exposed.v1.migration.jdbc.MigrationUtils
+import top.colter.dynamic.core.table.PublisherCursorTable
 import top.colter.dynamic.core.table.PublisherPlatformTable
 import top.colter.dynamic.core.table.PublisherTable
 import top.colter.dynamic.core.table.PublisherTemplateTable
@@ -37,6 +38,7 @@ public object PersistenceManager {
                     PublisherTable,
                     SubscriberTable,
                     SubscribeTable,
+                    PublisherCursorTable,
                     PublisherPlatformTable,
                     PublisherTemplateTable,
                 )
