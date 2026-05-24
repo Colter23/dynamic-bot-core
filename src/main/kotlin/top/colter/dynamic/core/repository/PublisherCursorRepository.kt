@@ -7,6 +7,7 @@ import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.jetbrains.exposed.v1.jdbc.update
 import top.colter.dynamic.core.data.PublisherCursor
+import top.colter.dynamic.core.data.hasSeen
 import top.colter.dynamic.core.table.PublisherCursorTable
 import java.util.LinkedHashSet
 
@@ -25,7 +26,7 @@ public object PublisherCursorRepository {
 
     public fun hasSeen(publisherId: Int, dynamicId: String): Boolean {
         val state = findByPublisherId(publisherId) ?: return false
-        return state.lastSeenDynamicId == dynamicId || state.recentDynamicIds.contains(dynamicId)
+        return state.hasSeen(dynamicId)
     }
 
     public fun markSeen(publisherId: Int, dynamicId: String, timestamp: Long): PublisherCursor {
