@@ -4,6 +4,7 @@ import java.io.File
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.SchemaUtils
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
+import top.colter.dynamic.core.table.DynamicFilterRuleTable
 import top.colter.dynamic.core.table.MessageDeliveryTable
 import top.colter.dynamic.core.table.PlatformDescriptorTable
 import top.colter.dynamic.core.table.PublisherCursorTable
@@ -40,6 +41,7 @@ public object PersistenceManager {
                     PublisherCursorTable,
                     PlatformDescriptorTable,
                     TemplateRuleTable,
+                    DynamicFilterRuleTable,
                     MessageDeliveryTable,
                 )
             }

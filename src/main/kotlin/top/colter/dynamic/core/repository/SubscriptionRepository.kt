@@ -18,7 +18,21 @@ import top.colter.dynamic.core.table.PublisherTable
 import top.colter.dynamic.core.table.SubscriberTable
 import top.colter.dynamic.core.table.SubscriptionTable
 
+public data class SubscriptionSubscriber(
+    val subscription: Subscription,
+    val subscriber: Subscriber,
+)
+
 public object SubscriptionRepository {
+    public fun findById(id: Int): Subscription? {
+        return transaction {
+            SubscriptionTable
+                .selectAll()
+                .where { SubscriptionTable.id eq id }
+                .firstOrNull()
+                ?.toSubscription()
+        }
+    }
 
     public fun findSubscriberIdsByPublisherId(publisherId: Int): List<Int> {
         return transaction {
@@ -34,6 +48,25 @@ public object SubscriptionRepository {
         val ids = findSubscriberIdsByPublisherId(publisherId)
         if (ids.isEmpty()) return emptyList()
         return SubscriberRepository.findByIds(ids)
+    }
+
+    public fun findSubscriptionsWithSubscribersByPublisherId(publisherId: Int): List<SubscriptionSubscriber> {
+        val subscriptions = transaction {
+            SubscriptionTable
+                .selectAll()
+                .where { SubscriptionTable.publisherId eq EntityID(publisherId, PublisherTable) }
+                .map { it.toSubscription() }
+        }
+        if (subscriptions.isEmpty()) return emptyList()
+
+        val subscribersById = SubscriberRepository
+            .findByIds(subscriptions.map { it.subscriberId }.distinct())
+            .associateBy { it.id }
+        return subscriptions.mapNotNull { subscription ->
+            subscribersById[subscription.subscriberId]?.let { subscriber ->
+                SubscriptionSubscriber(subscription, subscriber)
+            }
+        }
     }
 
     public fun findPublisherIdsBySubscriberId(subscriberId: Int): List<Int> {
@@ -59,11 +92,25 @@ public object SubscriptionRepository {
         }
     }
 
+    public fun findBySubscriberAndPublisher(subscriberId: Int, publisherId: Int): Subscription? {
+        return transaction {
+            SubscriptionTable
+                .selectAll()
+                .where {
+                    (SubscriptionTable.subscriberId eq EntityID(subscriberId, SubscriberTable)) and
+                        (SubscriptionTable.publisherId eq EntityID(publisherId, PublisherTable))
+                }
+                .firstOrNull()
+                ?.toSubscription()
+        }
+    }
+
     public fun unsubscribe(subscriberId: Int, publisherId: Int): Boolean {
+        val subscription = findBySubscriberAndPublisher(subscriberId, publisherId) ?: return false
+        DynamicFilterRuleRepository.clearBySubscriptionId(subscription.id)
         return transaction {
             SubscriptionTable.deleteWhere {
-                (SubscriptionTable.subscriberId eq EntityID(subscriberId, SubscriberTable)) and
-                    (SubscriptionTable.publisherId eq EntityID(publisherId, PublisherTable))
+                SubscriptionTable.id eq subscription.id
             } > 0
         }
     }

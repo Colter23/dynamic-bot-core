@@ -15,6 +15,7 @@ class PersistenceManagerSchemaTest {
         assertTrue(PublisherRepository.findAll().isEmpty())
         assertTrue(SubscriptionRepository.findAll().isEmpty())
         assertTrue(PublisherTemplateRepository.findAll().isEmpty())
+        assertTrue(DynamicFilterRuleRepository.findAll().isEmpty())
         assertEquals(0, MessageDeliveryRepository.countByStatus(DeliveryStatus.PENDING))
     }
 }
