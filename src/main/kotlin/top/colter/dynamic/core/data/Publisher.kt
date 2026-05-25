@@ -1,11 +1,14 @@
 package top.colter.dynamic.core.data
 
+import kotlinx.serialization.Serializable
+
 
 /**
  * 发布者
  *
  *
  */
+@Serializable
 public data class Publisher(
     val id: Int,
     val platform: String? = null,

@@ -8,6 +8,7 @@ import kotlinx.serialization.Serializable
  * @param platform 发布者平台 [PublisherPlatform]
  *
  */
+@Serializable
 public data class Dynamic(
     val platform: PublisherPlatform,
     val dynamicId: String,
@@ -15,15 +16,18 @@ public data class Dynamic(
     val time: Long,
     val link: String,
 
-    // TODO 动态内容分为五块：平台通知、标题、文字内容、媒体、附加
+    // 平台通知
     val notice: String? = null,
+    // 标题
     val title: String? = null,
+    // 文字内容
     val content: DynamicContent? = null,
+    // 媒体
     val media: DynamicMedia? = null,
+    // 附加
     val additional: DynamicAdditional? = null,
 
     val stats: DynamicStats? = null,
-
     val origin: Dynamic? = null
 )
 
