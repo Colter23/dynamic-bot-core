@@ -3,15 +3,16 @@ package top.colter.dynamic.core.data
 public enum class ChatType {
     GROUP,
     PRIVATE,
+    CHANNEL,
 }
 
-public enum class CommandRole {
-    USER,
-    ADMIN,
+public enum class CommandRole(public val level: Int) {
+    USER(0),
+    ADMIN(100),
     ;
 
     public fun satisfies(requiredRole: CommandRole): Boolean {
-        return ordinal >= requiredRole.ordinal
+        return level >= requiredRole.level
     }
 }
 

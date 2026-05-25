@@ -1,5 +1,6 @@
 package top.colter.dynamic.core.repository
 
+import top.colter.dynamic.core.data.EntityState
 import top.colter.dynamic.core.data.LazyImage
 import top.colter.dynamic.core.data.Publisher
 import top.colter.dynamic.core.data.PublisherProfile
@@ -8,23 +9,23 @@ import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PublisherRepositoryTest {
     @Test
-    fun findAllAndFindShouldRunInsideTransaction() {
-        val tempDir = createTempDirectory("dynamic-bot-core-db").toFile()
-        val dbPath = tempDir.resolve("test.db").path
-        PersistenceManager.init(dbPath)
+    fun createAndFindAllShouldPersistCompletePublisher() {
+        initDb("dynamic-bot-core-publisher-create-db")
 
         PublisherRepository.create(
             Publisher(
                 id = 1,
-                platform = "bilibili",
-                userId = "123456",
+                platformId = "bilibili",
+                type = PublisherType.USER,
+                externalId = "123456",
                 name = "test-up",
                 official = null,
-                state = 1,
+                state = EntityState.ACTIVE,
                 face = LazyImage("https://example.com/face.png"),
                 header = null,
                 pendant = null,
@@ -34,46 +35,49 @@ class PublisherRepositoryTest {
         )
 
         val all = PublisherRepository.findAll()
-        val subscribed = PublisherRepository.find()
 
         assertEquals(1, all.size)
-        assertEquals("123456", all.first().userId)
-        assertTrue(subscribed.isEmpty())
+        assertEquals("123456", all.first().externalId)
+        assertEquals(PublisherType.USER, all.first().type)
     }
 
     @Test
-    fun upsertShouldBeScopedByPlatformAndUserId() {
-        val tempDir = createTempDirectory("dynamic-bot-core-publisher-upsert-db").toFile()
-        val dbPath = tempDir.resolve("test.db").path
-        PersistenceManager.init(dbPath)
+    fun upsertProfileShouldPersistTypeAndClearNullableProfileFields() {
+        initDb("dynamic-bot-core-publisher-upsert-db")
 
-        val created = PublisherRepository.upsert(
+        val created = PublisherRepository.upsertProfile(
             PublisherProfile(
-                platform = "bilibili",
-                userId = "123456",
+                platformId = "bilibili",
+                externalId = "123456",
                 type = PublisherType.USER,
                 name = "test-up",
-                state = 1,
+                official = "official.png",
+                state = EntityState.ACTIVE,
                 face = LazyImage("https://example.com/face.png"),
+                header = LazyImage("https://example.com/header.png"),
+                pendant = LazyImage("https://example.com/pendant.png"),
             )
         )
-        val updated = PublisherRepository.upsert(
+        val updated = PublisherRepository.upsertProfile(
             PublisherProfile(
-                platform = "bilibili",
-                userId = "123456",
+                platformId = "bilibili",
+                externalId = "123456",
                 type = PublisherType.USER,
                 name = "test-up-updated",
-                state = 1,
+                official = null,
+                state = EntityState.ACTIVE,
                 face = LazyImage("https://example.com/face2.png"),
+                header = null,
+                pendant = null,
             )
         )
-        val secondPlatform = PublisherRepository.upsert(
+        val secondPlatform = PublisherRepository.upsertProfile(
             PublisherProfile(
-                platform = "x",
-                userId = "123456",
+                platformId = "x",
+                externalId = "123456",
                 type = PublisherType.USER,
                 name = "x-up",
-                state = 1,
+                state = EntityState.ACTIVE,
                 face = LazyImage("https://example.com/x.png"),
             )
         )
@@ -82,7 +86,19 @@ class PublisherRepositoryTest {
         assertTrue(updated.updated)
         assertTrue(secondPlatform.created)
         assertEquals(created.value.id, updated.value.id)
-        assertEquals("test-up-updated", PublisherRepository.findByPlatformAndUserId("bilibili", "123456")?.name)
-        assertNotNull(PublisherRepository.findByPlatformAndUserId("x", "123456"))
+
+        val found = PublisherRepository.findByPlatformAndExternalId("bilibili", "123456")
+        assertNotNull(found)
+        assertEquals("test-up-updated", found.name)
+        assertEquals(PublisherType.USER, found.type)
+        assertNull(found.official)
+        assertNull(found.header)
+        assertNull(found.pendant)
+        assertNotNull(PublisherRepository.findByPlatformAndExternalId("x", "123456"))
+    }
+
+    private fun initDb(prefix: String) {
+        val tempDir = createTempDirectory(prefix).toFile()
+        PersistenceManager.init(tempDir.resolve("test.db").path)
     }
 }

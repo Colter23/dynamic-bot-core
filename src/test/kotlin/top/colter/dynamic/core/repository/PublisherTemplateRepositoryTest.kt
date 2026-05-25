@@ -1,8 +1,9 @@
 package top.colter.dynamic.core.repository
 
-import org.jetbrains.exposed.v1.jdbc.selectAll
-import org.jetbrains.exposed.v1.jdbc.transactions.transaction
-import top.colter.dynamic.core.table.PublisherTemplateTable
+import top.colter.dynamic.core.data.EntityState
+import top.colter.dynamic.core.data.LazyImage
+import top.colter.dynamic.core.data.Publisher
+import top.colter.dynamic.core.data.PublisherType
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -13,35 +14,52 @@ import kotlin.test.assertTrue
 class PublisherTemplateRepositoryTest {
 
     @Test
-    fun shouldSetUpdateFindAndRemoveTemplateBinding() {
-        initDb("publisher-template-crud")
+    fun shouldSetResolveAndRemovePublisherTemplateRule() {
+        initDb("dynamic-bot-core-template-db")
+        seedPublisher(1)
 
-        assertTrue(PublisherTemplateRepository.setTemplate("1", "default"))
-        assertEquals("default", PublisherTemplateRepository.findTemplateNameByPublisherId("1"))
-        assertFalse(PublisherTemplateRepository.setTemplate("1", "default"))
+        assertTrue(PublisherTemplateRepository.setPublisherTemplate(1, "default"))
+        assertEquals("default", PublisherTemplateRepository.findTemplateName(1, "bilibili", "video"))
+        assertFalse(PublisherTemplateRepository.setPublisherTemplate(1, "default"))
 
-        assertTrue(PublisherTemplateRepository.setTemplate("1", "bili-video"))
-        assertEquals("bili-video", PublisherTemplateRepository.findTemplateNameByPublisherId("1"))
-        assertEquals(listOf(PublisherTemplateBinding("1", "bili-video")), PublisherTemplateRepository.findAll())
+        assertTrue(PublisherTemplateRepository.setPublisherTemplate(1, "bili-video"))
+        assertEquals("bili-video", PublisherTemplateRepository.findTemplateName(1, "bilibili", "video"))
+        assertEquals(listOf(PublisherTemplateBinding(1, "bili-video")), PublisherTemplateRepository.findPublisherBindings())
 
-        assertTrue(PublisherTemplateRepository.removeTemplate("1"))
-        assertNull(PublisherTemplateRepository.findTemplateNameByPublisherId("1"))
-        assertFalse(PublisherTemplateRepository.removeTemplate("1"))
+        assertTrue(PublisherTemplateRepository.removePublisherTemplate(1))
+        assertNull(PublisherTemplateRepository.findTemplateName(1, "bilibili", "video"))
+        assertFalse(PublisherTemplateRepository.removePublisherTemplate(1))
     }
 
     @Test
-    fun shouldKeepSingleRowForRepeatedSet() {
-        initDb("publisher-template-single-row")
+    fun platformRuleShouldFallbackWhenPublisherRuleIsMissing() {
+        initDb("dynamic-bot-core-template-platform-db")
+        seedPublisher(1)
 
-        PublisherTemplateRepository.setTemplate("1", "default")
-        PublisherTemplateRepository.setTemplate("1", "bili-video")
+        PublisherTemplateRepository.setPlatformTemplate("bilibili", "video", "video-template")
 
-        val count = transaction { PublisherTemplateTable.selectAll().count() }
-        assertEquals(1L, count)
+        assertEquals("video-template", PublisherTemplateRepository.findTemplateName(1, "bilibili", "video"))
+        assertNull(PublisherTemplateRepository.findTemplateName(1, "bilibili", "image"))
     }
 
-    private fun initDb(suffix: String) {
-        val tempDir = createTempDirectory("dynamic-bot-core-$suffix").toFile()
+    private fun seedPublisher(id: Int) {
+        PublisherRepository.create(
+            Publisher(
+                id = id,
+                platformId = "bilibili",
+                type = PublisherType.USER,
+                externalId = "123",
+                name = "demo",
+                state = EntityState.ACTIVE,
+                face = LazyImage("https://example.com/face.png"),
+                createTime = 1L,
+                createUser = 1,
+            )
+        )
+    }
+
+    private fun initDb(prefix: String) {
+        val tempDir = createTempDirectory(prefix).toFile()
         PersistenceManager.init(tempDir.resolve("test.db").path)
     }
 }

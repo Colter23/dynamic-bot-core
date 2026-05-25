@@ -10,7 +10,7 @@ import kotlinx.serialization.Serializable
  */
 @Serializable
 public data class Dynamic(
-    val platform: PublisherPlatform,
+    val platform: PlatformDescriptor,
     val dynamicId: String,
     val publisher: Publisher,
     val time: Long,

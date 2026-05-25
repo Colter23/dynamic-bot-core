@@ -1,5 +1,9 @@
 package top.colter.dynamic.core.repository
 
+import top.colter.dynamic.core.data.EntityState
+import top.colter.dynamic.core.data.LazyImage
+import top.colter.dynamic.core.data.Publisher
+import top.colter.dynamic.core.data.PublisherType
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -13,18 +17,35 @@ class PublisherCursorRepositoryTest {
     fun shouldPersistAndDeduplicate() {
         val tempDir = createTempDirectory("publisher-cursor-test").toFile()
         PersistenceManager.init(tempDir.resolve("test.db").path)
+        seedPublisher(1)
 
-        assertFalse(PublisherCursorRepository.hasSeen(1, "d1"))
-        PublisherCursorRepository.markSeen(1, "d1", 1L)
+        assertFalse(PublisherCursorRepository.hasSeen(1, "d,1"))
+        PublisherCursorRepository.markSeen(1, "d,1", 1L)
         PublisherCursorRepository.markSeen(1, "d2", 2L)
-        PublisherCursorRepository.markSeen(1, "d1", 3L)
+        PublisherCursorRepository.markSeen(1, "d,1", 3L)
 
-        assertTrue(PublisherCursorRepository.hasSeen(1, "d1"))
+        assertTrue(PublisherCursorRepository.hasSeen(1, "d,1"))
         assertTrue(PublisherCursorRepository.hasSeen(1, "d2"))
 
         val state = PublisherCursorRepository.findByPublisherId(1)
         assertNotNull(state)
-        assertEquals("d1", state.lastSeenDynamicId)
-        assertEquals(listOf("d1", "d2"), state.recentDynamicIds)
+        assertEquals("d,1", state.lastSeenDynamicId)
+        assertEquals(listOf("d,1", "d2"), state.recentDynamicIds)
+    }
+
+    private fun seedPublisher(id: Int) {
+        PublisherRepository.create(
+            Publisher(
+                id = id,
+                platformId = "bilibili",
+                type = PublisherType.USER,
+                externalId = "123",
+                name = "demo",
+                state = EntityState.ACTIVE,
+                face = LazyImage("https://example.com/face.png"),
+                createTime = 1L,
+                createUser = 1,
+            )
+        )
     }
 }

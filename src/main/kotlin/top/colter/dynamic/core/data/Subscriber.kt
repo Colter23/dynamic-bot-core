@@ -11,12 +11,18 @@ package top.colter.dynamic.core.data
  */
 public data class Subscriber(
     val id: Int,
-    val platform: String,
-    val type: SubscriberType? = null,
-    val userId: String,
+    val platformId: String,
+    val type: SubscriberType,
+    val targetId: String,
     val name: String,
-    val state: Int,
+    val state: EntityState,
 
     val createTime: Long,
     val createUser: Int,
-)
+) {
+    public fun toMessageTarget(): MessageTarget = MessageTarget(
+        platformId = platformId,
+        type = type,
+        targetId = targetId,
+    )
+}

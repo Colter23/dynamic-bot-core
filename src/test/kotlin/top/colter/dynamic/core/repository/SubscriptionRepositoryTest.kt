@@ -1,0 +1,79 @@
+package top.colter.dynamic.core.repository
+
+import top.colter.dynamic.core.data.EntityState
+import top.colter.dynamic.core.data.LazyImage
+import top.colter.dynamic.core.data.Publisher
+import top.colter.dynamic.core.data.PublisherType
+import top.colter.dynamic.core.data.SubscriberType
+import kotlin.io.path.createTempDirectory
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class SubscriptionRepositoryTest {
+
+    @Test
+    fun shouldCreateUniqueSubscriptionsAndFindActivePublishersWithSubscribers() {
+        initDb("dynamic-bot-core-subscription-db")
+        seedPublisher(id = 1, platformId = "bilibili", externalId = "10001")
+        seedPublisher(id = 2, platformId = "x", externalId = "20001")
+        val onebotGroup = SubscriberRepository.upsert(
+            platformId = "onebot",
+            targetId = "group-1",
+            name = "group-1",
+            type = SubscriberType.GROUP,
+        ).value
+        val discordChannel = SubscriberRepository.upsert(
+            platformId = "discord",
+            targetId = "channel-1",
+            name = "channel-1",
+            type = SubscriberType.CHANNEL,
+        ).value
+
+        assertTrue(SubscriptionRepository.subscribe(onebotGroup.id, 1))
+        assertFalse(SubscriptionRepository.subscribe(onebotGroup.id, 1))
+        assertTrue(SubscriptionRepository.subscribe(discordChannel.id, 1))
+
+        val subscriberIds = SubscriptionRepository.findSubscriberIdsByPublisherId(1)
+        val subscribers = SubscriptionRepository.findSubscribersByPublisherId(1)
+        val bilibiliPublishers = SubscriptionRepository.findActivePublishersWithSubscribersBySourcePlatform("bilibili")
+        val xPublishers = SubscriptionRepository.findActivePublishersWithSubscribersBySourcePlatform("x")
+
+        assertEquals(listOf(onebotGroup.id, discordChannel.id).sorted(), subscriberIds.sorted())
+        assertEquals(2, subscribers.size)
+        assertEquals("bilibili", bilibiliPublishers.keys.single().platformId)
+        assertTrue(xPublishers.isEmpty())
+    }
+
+    @Test
+    fun shouldRejectUnknownPublisherOrSubscriber() {
+        initDb("dynamic-bot-core-subscription-invalid-db")
+
+        assertFailsWith<IllegalArgumentException> {
+            SubscriptionRepository.subscribe(subscriberId = 404, publisherId = 1)
+        }
+    }
+
+    private fun seedPublisher(id: Int, platformId: String, externalId: String) {
+        PublisherRepository.create(
+            Publisher(
+                id = id,
+                platformId = platformId,
+                type = PublisherType.USER,
+                externalId = externalId,
+                name = "$platformId-$externalId",
+                state = EntityState.ACTIVE,
+                face = LazyImage("https://example.com/$externalId.png"),
+                createTime = 1L,
+                createUser = 1,
+            )
+        )
+    }
+
+    private fun initDb(prefix: String) {
+        val tempDir = createTempDirectory(prefix).toFile()
+        PersistenceManager.init(tempDir.resolve("test.db").path)
+    }
+}

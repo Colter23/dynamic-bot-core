@@ -5,7 +5,6 @@ import kotlinx.datetime.Instant
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
-import org.jetbrains.exposed.v1.core.neq
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.insertAndGetId
@@ -28,36 +27,36 @@ public object PublisherRepository {
         return transaction {
             PublisherTable.insert {
                 it[id] = publisher.id
-                it[platform] = publisher.platform!!
-                it[userId] = publisher.userId!!
-                it[name] = publisher.name!!
+                it[platformId] = publisher.platformId
+                it[type] = publisher.type
+                it[externalId] = publisher.externalId
+                it[name] = publisher.name
                 it[official] = publisher.official
-                it[state] = publisher.state!!
-
-                it[face] = publisher.face!!
+                it[state] = publisher.state
+                it[face] = publisher.face
                 it[header] = publisher.header
                 it[pendant] = publisher.pendant
-
-                it[createTime] = publisher.createTime?.let { Instant.fromEpochSeconds(it) } ?: Clock.System.now()
-                it[createUser] = publisher.createUser!!
+                it[createTime] = Instant.fromEpochSeconds(publisher.createTime)
+                it[createUser] = publisher.createUser
             }.insertedCount
         }
     }
 
-    public fun update(publisher: Publisher) {
-        transaction {
+    public fun replace(publisher: Publisher): Boolean {
+        return transaction {
             PublisherTable.update({ PublisherTable.id eq publisher.id }) {
-                publisher.platform?.let { value -> it[platform] = value }
-                publisher.userId?.let { value -> it[userId] = value }
-
-                publisher.name?.let { value -> it[name] = value }
-                publisher.official?.let { value -> it[official] = value }
-                publisher.state?.let { value -> it[state] = value }
-
-                publisher.face?.let { value -> it[face] = value }
-                publisher.header?.let { value -> it[header] = value }
-                publisher.pendant?.let { value -> it[pendant] = value }
-            }
+                it[platformId] = publisher.platformId
+                it[type] = publisher.type
+                it[externalId] = publisher.externalId
+                it[name] = publisher.name
+                it[official] = publisher.official
+                it[state] = publisher.state
+                it[face] = publisher.face
+                it[header] = publisher.header
+                it[pendant] = publisher.pendant
+                it[createTime] = Instant.fromEpochSeconds(publisher.createTime)
+                it[createUser] = publisher.createUser
+            } > 0
         }
     }
 
@@ -67,57 +66,35 @@ public object PublisherRepository {
         }
     }
 
-    public fun deleteById(id: Int) {
-        transaction {
-            PublisherTable.deleteWhere { PublisherTable.id eq id }
-        }
-    }
-
-    public fun findByUserId(uid: String): Publisher? {
+    public fun deleteById(id: Int): Boolean {
         return transaction {
-            PublisherTable.selectAll().where { PublisherTable.userId eq uid }.firstOrNull()?.toPublisher()
+            PublisherTable.deleteWhere { PublisherTable.id eq id } > 0
         }
     }
 
-    public fun findByPlatformAndUserId(platform: String, userId: String): Publisher? {
+    public fun findByPlatformAndExternalId(platformId: String, externalId: String): Publisher? {
         return transaction {
             PublisherTable
                 .selectAll()
-                .where { (PublisherTable.platform eq platform) and (PublisherTable.userId eq userId) }
+                .where { (PublisherTable.platformId eq platformId) and (PublisherTable.externalId eq externalId) }
                 .firstOrNull()
                 ?.toPublisher()
         }
     }
 
-    public fun deleteByUserId(uid: String) {
-        transaction {
-            PublisherTable.deleteWhere { userId eq uid }
-        }
-    }
-
     public fun findAll(): List<Publisher> {
         return transaction {
-            PublisherTable.selectAll().toList().map { it.toPublisher() }
+            PublisherTable.selectAll().map { it.toPublisher() }
         }
     }
 
-
-    public fun find(): List<Publisher> {
-        return transaction {
-            PublisherTable
-                .selectAll()
-                .where { (PublisherTable.subscribeNum neq 0) and (PublisherTable.state eq 1) }
-                .map { it.toPublisher() }
-        }
-    }
-
-    public fun upsert(profile: PublisherProfile, createUser: Int = 0): UpsertResult<Publisher> {
-        val existed = findByPlatformAndUserId(profile.platform, profile.userId)
+    public fun upsertProfile(profile: PublisherProfile, createUser: Int = 0): UpsertResult<Publisher> {
+        val existed = findByPlatformAndExternalId(profile.platformId, profile.externalId)
         if (existed != null) {
             val updatedPublisher = existed.copy(
-                platform = profile.platform,
+                platformId = profile.platformId,
                 type = profile.type,
-                userId = profile.userId,
+                externalId = profile.externalId,
                 name = profile.name,
                 official = profile.official,
                 state = profile.state,
@@ -127,7 +104,7 @@ public object PublisherRepository {
             )
             val changed = updatedPublisher != existed
             if (changed) {
-                update(updatedPublisher)
+                replace(updatedPublisher)
             }
             return UpsertResult(
                 value = updatedPublisher,
@@ -139,8 +116,9 @@ public object PublisherRepository {
         return transaction {
             val now = Clock.System.now()
             val id = PublisherTable.insertAndGetId {
-                it[platform] = profile.platform
-                it[userId] = profile.userId
+                it[platformId] = profile.platformId
+                it[type] = profile.type
+                it[externalId] = profile.externalId
                 it[name] = profile.name
                 it[official] = profile.official
                 it[state] = profile.state
@@ -153,9 +131,9 @@ public object PublisherRepository {
             UpsertResult(
                 value = Publisher(
                     id = id,
-                    platform = profile.platform,
+                    platformId = profile.platformId,
                     type = profile.type,
-                    userId = profile.userId,
+                    externalId = profile.externalId,
                     name = profile.name,
                     official = profile.official,
                     state = profile.state,
@@ -172,12 +150,11 @@ public object PublisherRepository {
     }
 }
 
-
 public fun ResultRow.toPublisher(): Publisher = Publisher(
     id = this[PublisherTable.id].value,
-    platform = this[PublisherTable.platform],
-//    type = PublisherType.valueOf(this[PublisherTable.id].value[1].digitToInt()),
-    userId = this[PublisherTable.userId],
+    platformId = this[PublisherTable.platformId],
+    type = this[PublisherTable.type],
+    externalId = this[PublisherTable.externalId],
     name = this[PublisherTable.name],
     official = this[PublisherTable.official],
     state = this[PublisherTable.state],
@@ -185,6 +162,5 @@ public fun ResultRow.toPublisher(): Publisher = Publisher(
     header = this[PublisherTable.header],
     pendant = this[PublisherTable.pendant],
     createTime = this[PublisherTable.createTime].epochSeconds,
-    createUser = this[PublisherTable.createUser]
+    createUser = this[PublisherTable.createUser],
 )
-

@@ -1,6 +1,10 @@
 package top.colter.dynamic.core.repository
 
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
 import org.jetbrains.exposed.v1.core.ResultRow
+import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
@@ -9,7 +13,11 @@ import org.jetbrains.exposed.v1.jdbc.update
 import top.colter.dynamic.core.data.PublisherCursor
 import top.colter.dynamic.core.data.hasSeen
 import top.colter.dynamic.core.table.PublisherCursorTable
+import top.colter.dynamic.core.table.PublisherTable
 import java.util.LinkedHashSet
+
+private val publisherCursorJson: Json = Json
+private val recentDynamicIdsSerializer = ListSerializer(String.serializer())
 
 public object PublisherCursorRepository {
     private const val MAX_RECENT_DYNAMIC_IDS: Int = 50
@@ -18,7 +26,7 @@ public object PublisherCursorRepository {
         return transaction {
             PublisherCursorTable
                 .selectAll()
-                .where { PublisherCursorTable.publisherId eq publisherId }
+                .where { PublisherCursorTable.publisherId eq EntityID(publisherId, PublisherTable) }
                 .firstOrNull()
                 ?.toPublisherCursor()
         }
@@ -30,6 +38,8 @@ public object PublisherCursorRepository {
     }
 
     public fun markSeen(publisherId: Int, dynamicId: String, timestamp: Long): PublisherCursor {
+        require(PublisherRepository.findById(publisherId) != null) { "publisherId does not exist: $publisherId" }
+
         val previous = findByPublisherId(publisherId)
         val recentDynamicIds = updateRecentDynamicIds(previous, dynamicId)
         val updated = PublisherCursor(
@@ -42,16 +52,16 @@ public object PublisherCursorRepository {
         transaction {
             if (previous == null) {
                 PublisherCursorTable.insert {
-                    it[PublisherCursorTable.publisherId] = updated.publisherId
+                    it[PublisherCursorTable.publisherId] = EntityID(updated.publisherId, PublisherTable)
                     it[PublisherCursorTable.lastSeenDynamicId] = updated.lastSeenDynamicId
                     it[PublisherCursorTable.lastSeenAt] = updated.lastSeenAt
-                    it[PublisherCursorTable.recentDynamicIds] = updated.recentDynamicIds.joinToString(",")
+                    it[PublisherCursorTable.recentDynamicIds] = encodeRecentDynamicIds(updated.recentDynamicIds)
                 }
             } else {
-                PublisherCursorTable.update({ PublisherCursorTable.publisherId eq publisherId }) {
+                PublisherCursorTable.update({ PublisherCursorTable.publisherId eq EntityID(publisherId, PublisherTable) }) {
                     it[PublisherCursorTable.lastSeenDynamicId] = updated.lastSeenDynamicId
                     it[PublisherCursorTable.lastSeenAt] = updated.lastSeenAt
-                    it[PublisherCursorTable.recentDynamicIds] = updated.recentDynamicIds.joinToString(",")
+                    it[PublisherCursorTable.recentDynamicIds] = encodeRecentDynamicIds(updated.recentDynamicIds)
                 }
             }
         }
@@ -67,15 +77,23 @@ public object PublisherCursorRepository {
         }
         return dedupe.toList()
     }
+
+}
+
+private fun encodeRecentDynamicIds(ids: List<String>): String {
+    return publisherCursorJson.encodeToString(recentDynamicIdsSerializer, ids)
+}
+
+private fun decodeRecentDynamicIds(value: String): List<String> {
+    if (value.isBlank()) return emptyList()
+    return publisherCursorJson.decodeFromString(recentDynamicIdsSerializer, value)
 }
 
 public fun ResultRow.toPublisherCursor(): PublisherCursor {
     return PublisherCursor(
-        publisherId = this[PublisherCursorTable.publisherId],
+        publisherId = this[PublisherCursorTable.publisherId].value,
         lastSeenDynamicId = this[PublisherCursorTable.lastSeenDynamicId],
         lastSeenAt = this[PublisherCursorTable.lastSeenAt],
-        recentDynamicIds = this[PublisherCursorTable.recentDynamicIds]
-            .split(",")
-            .mapNotNull { it.trim().takeIf { item -> item.isNotEmpty() } },
+        recentDynamicIds = decodeRecentDynamicIds(this[PublisherCursorTable.recentDynamicIds]),
     )
 }

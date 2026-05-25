@@ -10,35 +10,38 @@ import kotlin.test.assertTrue
 class SubscriberRepositoryTest {
 
     @Test
-    fun upsertShouldBeScopedByPlatformAndUserId() {
-        val tempDir = createTempDirectory("dynamic-bot-core-subscriber-db").toFile()
-        val dbPath = tempDir.resolve("test.db").path
-        PersistenceManager.init(dbPath)
+    fun upsertShouldBeScopedByPlatformTypeAndTargetId() {
+        initDb("dynamic-bot-core-subscriber-db")
 
         val created = SubscriberRepository.upsert(
-            platform = "onebot",
-            userId = "10001",
+            platformId = "onebot",
+            targetId = "10001",
             name = "group-a",
             type = SubscriberType.GROUP,
         )
         val updated = SubscriberRepository.upsert(
-            platform = "onebot",
-            userId = "10001",
+            platformId = "onebot",
+            targetId = "10001",
             name = "group-a-renamed",
             type = SubscriberType.GROUP,
         )
-        val secondPlatform = SubscriberRepository.upsert(
-            platform = "discord",
-            userId = "10001",
-            name = "channel-a",
-            type = SubscriberType.CHANNEL,
+        val privateTargetWithSameId = SubscriberRepository.upsert(
+            platformId = "onebot",
+            targetId = "10001",
+            name = "private-a",
+            type = SubscriberType.USER,
         )
 
         assertTrue(created.created)
         assertTrue(updated.updated)
-        assertTrue(secondPlatform.created)
+        assertTrue(privateTargetWithSameId.created)
         assertEquals(created.value.id, updated.value.id)
         assertEquals("group-a-renamed", SubscriberRepository.findById(created.value.id)?.name)
-        assertNotNull(SubscriberRepository.findByPlatformAndUserId("discord", "10001"))
+        assertNotNull(SubscriberRepository.findByPlatformAndTarget("onebot", SubscriberType.USER, "10001"))
+    }
+
+    private fun initDb(prefix: String) {
+        val tempDir = createTempDirectory(prefix).toFile()
+        PersistenceManager.init(tempDir.resolve("test.db").path)
     }
 }

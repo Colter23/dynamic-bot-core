@@ -12,6 +12,7 @@ import kotlinx.serialization.Serializable
  *
  */
 
+@Serializable
 public enum class PublisherType(public val value: Int) {
     USER(1),
     OTHER(9)

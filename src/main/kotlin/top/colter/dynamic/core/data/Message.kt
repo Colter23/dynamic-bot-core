@@ -5,8 +5,14 @@ public data class Message(
     val id: Long,
     val time: Long,
 
-    val subscriber: List<Subscriber>,
+    val targets: List<MessageTarget>,
     val chain: List<MessageChain>
+)
+
+public data class MessageTarget(
+    val platformId: String,
+    val type: SubscriberType,
+    val targetId: String,
 )
 
 public data class MessageChain(
@@ -27,44 +33,44 @@ public data class MessageChain(
  * 戳一戳
  * 合并转发
  */
-public interface MessageContent {
-    public val text: String
+public sealed interface MessageContent {
+    public val fallbackText: String
 
     public data class Text(
-        override val text: String
+        override val fallbackText: String
     ) : MessageContent
 
-    public data class At(
-        override val text: String,
+    public data class Mention(
+        override val fallbackText: String,
         val targetId: String
     ) : MessageContent
 
-    public data class AtAll(
-        override val text: String
+    public data class MentionAll(
+        override val fallbackText: String
     ) : MessageContent
 
     public data class Image(
-        override val text: String,
+        override val fallbackText: String,
         val image: LazyImage
     ) : MessageContent
 
     public data class Video(
-        override val text: String,
-        val videoPath: String
+        override val fallbackText: String,
+        val videoUri: String
     ) : MessageContent
 
     public data class Audio(
-        override val text: String,
-        val audioPath: String
+        override val fallbackText: String,
+        val audioUri: String
     ) : MessageContent
 
     public data class Reply(
-        override val text: String,
+        override val fallbackText: String,
         val messageId: String
     ) : MessageContent
 
     public data class Forward(
-        override val text: String,
+        override val fallbackText: String,
         val messages: List<Message>
     ) : MessageContent
 }

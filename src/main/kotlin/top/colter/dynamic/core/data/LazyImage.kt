@@ -13,9 +13,7 @@ import kotlin.reflect.jvm.isAccessible
 import kotlin.reflect.jvm.jvmErasure
 
 @Serializable(LazyImageSerializer::class)
-public data class LazyImage(val url: String) {
-    var image: ByteArray? = null
-}
+public data class LazyImage(val uri: String)
 
 public object LazyImageSerializer: KSerializer<LazyImage> {
     override val descriptor: SerialDescriptor =
@@ -26,7 +24,7 @@ public object LazyImageSerializer: KSerializer<LazyImage> {
 
     }
     override fun serialize(encoder: Encoder, value: LazyImage) {
-        encoder.encodeString(value.url)
+        encoder.encodeString(value.uri)
     }
 }
 

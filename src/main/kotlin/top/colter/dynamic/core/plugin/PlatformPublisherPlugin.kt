@@ -10,6 +10,11 @@ public interface PlatformPublisherPlugin : DynamicSourcePlugin, PublisherLoginPr
     public suspend fun queryFollowState(userId: String): FollowState
 
     public suspend fun followPublisher(userId: String): FollowActionResult
+
+    public suspend fun unfollowPublisher(userId: String): FollowActionResult = FollowActionResult(
+        status = FollowActionStatus.UNSUPPORTED,
+        message = "unfollow is unsupported",
+    )
 }
 
 public enum class FollowState {
