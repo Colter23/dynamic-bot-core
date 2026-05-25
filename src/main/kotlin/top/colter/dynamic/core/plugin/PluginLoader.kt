@@ -1,5 +1,6 @@
 package top.colter.dynamic.core.plugin
 
+import top.colter.dynamic.core.link.DynamicLinkResolver
 import top.colter.dynamic.core.tools.logger
 import java.net.URLClassLoader
 
@@ -37,6 +38,10 @@ public class PluginLoader {
 
                 PluginCapability.COMMAND_CONTRIBUTOR -> require(instance is CommandContributor) {
                     "Plugin ${descriptor.id} declares COMMAND_CONTRIBUTOR but does not implement CommandContributor"
+                }
+
+                PluginCapability.LINK_RESOLVER -> require(instance is DynamicLinkResolver) {
+                    "Plugin ${descriptor.id} declares LINK_RESOLVER but does not implement DynamicLinkResolver"
                 }
             }
         }

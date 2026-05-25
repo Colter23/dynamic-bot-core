@@ -16,6 +16,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import top.colter.dynamic.core.command.CommandRegistry
 import top.colter.dynamic.core.event.CommandResultEvent
 import top.colter.dynamic.core.event.MessageEvent
+import top.colter.dynamic.core.link.DynamicLinkResolver
 import top.colter.dynamic.core.tools.logger
 import java.io.File
 import java.net.URLClassLoader
@@ -255,6 +256,11 @@ public class PluginManager(
         return plugins.values.filter { PluginCapability.MESSAGE_SINK in it.descriptor.capabilities }
     }
 
+    public fun getDynamicLinkResolvers(): List<DynamicLinkResolver> {
+        return activeLinkResolverPlugins()
+            .mapNotNull { it.instance as? DynamicLinkResolver }
+    }
+
     public fun getAllPlugins(): List<PluginInfo> {
         return plugins.values.toList()
     }
@@ -308,6 +314,12 @@ public class PluginManager(
     private fun activeDynamicSourcePlugins(): List<PluginInfo> {
         return plugins.values
             .filter { PluginCapability.DYNAMIC_SOURCE in it.descriptor.capabilities && it.state == PluginState.ACTIVE }
+            .sortedBy { it.descriptor.id }
+    }
+
+    private fun activeLinkResolverPlugins(): List<PluginInfo> {
+        return plugins.values
+            .filter { PluginCapability.LINK_RESOLVER in it.descriptor.capabilities && it.state == PluginState.ACTIVE }
             .sortedBy { it.descriptor.id }
     }
 

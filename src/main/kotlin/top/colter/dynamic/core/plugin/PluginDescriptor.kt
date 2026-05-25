@@ -15,6 +15,7 @@ public enum class PluginCapability {
     DYNAMIC_SOURCE,
     MESSAGE_SINK,
     COMMAND_CONTRIBUTOR,
+    LINK_RESOLVER,
 }
 
 public enum class PluginState {

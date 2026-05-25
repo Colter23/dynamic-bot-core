@@ -7,6 +7,7 @@ Plugins declare capabilities instead of a single type:
 - `DYNAMIC_SOURCE`: detects dynamics on non-IM platforms and emits `DynamicEvent`.
 - `MESSAGE_SINK`: consumes outgoing `MessageEvent` and `CommandResultEvent` for IM platforms.
 - `COMMAND_CONTRIBUTOR`: contributes command handlers to the main command registry.
+- `LINK_RESOLVER`: parses platform links and resolves them into dynamic payloads on demand.
 
 This keeps platform adapters small: IM plugins convert incoming text to raw `CommandEvent`, while the main application owns command prefix parsing and permission checks.
 
@@ -33,7 +34,7 @@ version: 0.0.1
 mainClass: top.colter.dynamic.onebot.OneBotGatewayPlugin
 capabilities:
   - MESSAGE_SINK
-apiVersion: 2.0.0
+apiVersion: 2.1.0
 ```
 
 Version policy:
