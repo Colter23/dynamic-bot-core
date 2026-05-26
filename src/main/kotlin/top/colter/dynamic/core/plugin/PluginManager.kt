@@ -132,14 +132,23 @@ public class PluginManager(
         synchronized(lifecycleLock) {
             val info = plugins[pluginId] ?: return
 
-            if (info.state == PluginState.STOPPED || info.state == PluginState.FAILED || info.state == PluginState.UNLOADED) {
+            if (info.state == PluginState.UNLOADED) {
                 CommandRegistry.unregisterByOwner(pluginId)
+                return
+            }
+
+            if (info.state == PluginState.STOPPED) {
+                CommandRegistry.unregisterByOwner(pluginId)
+                runCatching { (info.classLoader as? URLClassLoader)?.close() }
+                    .onFailure { logger.warn(it) { "pluginId=$pluginId action=close_classloader result=failed" } }
                 return
             }
 
             runCatching {
                 CommandRegistry.unregisterByOwner(pluginId)
-                info.instance?.stop()
+                if (info.state != PluginState.FAILED) {
+                    info.instance?.stop()
+                }
                 info.instance?.cleanup()
                 (info.classLoader as? URLClassLoader)?.close()
                 updateState(pluginId, PluginState.STOPPED)
@@ -169,22 +178,68 @@ public class PluginManager(
         }
     }
 
-    public fun reloadPlugin(pluginId: String): Boolean {
+    public fun reloadPlugin(pluginId: String): PluginReloadResult {
         synchronized(lifecycleLock) {
+            if (!plugins.containsKey(pluginId)) {
+                val message = "plugin not found: $pluginId"
+                logger.warn { "pluginId=$pluginId action=reload result=not_found" }
+                return PluginReloadResult(
+                    pluginId = pluginId,
+                    success = false,
+                    changed = false,
+                    message = message,
+                    error = message,
+                )
+            }
+
             unloadPlugin(pluginId)
             val scanResult = scanner.scanForPlugins().firstOrNull { it.descriptor.id == pluginId }
             if (scanResult == null) {
-                logger.warn { "pluginId=$pluginId action=reload result=not_found" }
-                return false
+                val message = "plugin jar not found: $pluginId"
+                logger.warn { "pluginId=$pluginId action=reload result=jar_not_found" }
+                return PluginReloadResult(
+                    pluginId = pluginId,
+                    success = false,
+                    changed = true,
+                    message = message,
+                    error = message,
+                )
             }
 
             return runCatching {
                 loadPlugin(scanResult)
                 initAndStartPlugin(pluginId)
-                true
+                val info = plugins[pluginId]
+                if (info?.state == PluginState.ACTIVE) {
+                    PluginReloadResult(
+                        pluginId = pluginId,
+                        success = true,
+                        changed = true,
+                        pluginState = info.state,
+                        message = "plugin reloaded: $pluginId",
+                    )
+                } else {
+                    val message = info?.error?.message
+                        ?: "plugin reload finished with state=${info?.state ?: "UNKNOWN"}"
+                    PluginReloadResult(
+                        pluginId = pluginId,
+                        success = false,
+                        changed = true,
+                        pluginState = info?.state,
+                        message = message,
+                        error = message,
+                    )
+                }
             }.getOrElse {
                 logger.error(it) { "pluginId=$pluginId action=reload result=failed" }
-                false
+                PluginReloadResult(
+                    pluginId = pluginId,
+                    success = false,
+                    changed = true,
+                    pluginState = plugins[pluginId]?.state,
+                    message = it.message ?: it::class.simpleName ?: "plugin reload failed",
+                    error = it.message ?: it::class.qualifiedName ?: "plugin reload failed",
+                )
             }
         }
     }
@@ -410,4 +465,13 @@ public class PluginManager(
 public data class LoadResult(
     val loadedPlugins: MutableList<String> = mutableListOf(),
     val failedPlugins: MutableMap<String, String> = mutableMapOf(),
+)
+
+public data class PluginReloadResult(
+    val pluginId: String,
+    val success: Boolean,
+    val changed: Boolean,
+    val pluginState: PluginState? = null,
+    val message: String,
+    val error: String? = null,
 )
