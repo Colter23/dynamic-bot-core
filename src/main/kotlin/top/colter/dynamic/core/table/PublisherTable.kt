@@ -1,13 +1,13 @@
 package top.colter.dynamic.core.table
 
-import kotlinx.datetime.Clock
-import kotlinx.datetime.Instant
+import kotlin.time.Instant
 import org.jetbrains.exposed.v1.core.Column
 import org.jetbrains.exposed.v1.core.dao.id.IntIdTable
-import org.jetbrains.exposed.v1.datetime.xTimestamp
+import org.jetbrains.exposed.v1.datetime.timestamp
 import top.colter.dynamic.core.data.EntityState
 import top.colter.dynamic.core.data.LazyImage
 import top.colter.dynamic.core.data.PublisherType
+import top.colter.dynamic.core.tools.nowInstant
 
 
 public object PublisherTable: IntIdTable("publisher") {
@@ -23,7 +23,7 @@ public object PublisherTable: IntIdTable("publisher") {
     public val header: Column<LazyImage?> = registerColumn("header", LazyImageColumnType()).nullable()
     public val pendant: Column<LazyImage?> = registerColumn("pendant", LazyImageColumnType()).nullable()
 
-    public val createTime: Column<Instant> = xTimestamp(name = "create_time").clientDefault { Clock.System.now() }
+    public val createTime: Column<Instant> = timestamp(name = "create_time").clientDefault { nowInstant() }
     public val createUser: Column<Int> = integer(name = "create_user")
 
     init {

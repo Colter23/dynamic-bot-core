@@ -1,6 +1,5 @@
 package top.colter.dynamic.core.repository
 
-import kotlinx.datetime.Clock
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
@@ -17,6 +16,7 @@ import top.colter.dynamic.core.data.Subscription
 import top.colter.dynamic.core.table.PublisherTable
 import top.colter.dynamic.core.table.SubscriberTable
 import top.colter.dynamic.core.table.SubscriptionTable
+import top.colter.dynamic.core.tools.nowInstant
 
 public data class SubscriptionSubscriber(
     val subscription: Subscription,
@@ -87,7 +87,7 @@ public object SubscriptionRepository {
             SubscriptionTable.insertIgnore {
                 it[SubscriptionTable.subscriberId] = EntityID(subscriberId, SubscriberTable)
                 it[SubscriptionTable.publisherId] = EntityID(publisherId, PublisherTable)
-                it[createdAt] = Clock.System.now()
+                it[createdAt] = nowInstant()
             }.insertedCount > 0
         }
     }

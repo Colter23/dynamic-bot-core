@@ -1,7 +1,6 @@
 package top.colter.dynamic.core.repository
 
-import kotlinx.datetime.Clock
-import kotlinx.datetime.Instant
+import kotlin.time.Instant
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
@@ -14,6 +13,7 @@ import org.jetbrains.exposed.v1.jdbc.update
 import top.colter.dynamic.core.data.Publisher
 import top.colter.dynamic.core.data.PublisherProfile
 import top.colter.dynamic.core.table.PublisherTable
+import top.colter.dynamic.core.tools.nowInstant
 
 public data class UpsertResult<T>(
     val value: T,
@@ -114,7 +114,7 @@ public object PublisherRepository {
         }
 
         return transaction {
-            val now = Clock.System.now()
+            val now = nowInstant()
             val id = PublisherTable.insertAndGetId {
                 it[platformId] = profile.platformId
                 it[type] = profile.type

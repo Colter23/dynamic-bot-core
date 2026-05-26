@@ -1,7 +1,6 @@
 package top.colter.dynamic.core.repository
 
-import kotlinx.datetime.Clock
-import kotlinx.datetime.Instant
+import kotlin.time.Instant
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
@@ -16,6 +15,7 @@ import top.colter.dynamic.core.data.EntityState
 import top.colter.dynamic.core.data.Subscriber
 import top.colter.dynamic.core.data.SubscriberType
 import top.colter.dynamic.core.table.SubscriberTable
+import top.colter.dynamic.core.tools.nowInstant
 
 public object SubscriberRepository {
     public fun create(subscriber: Subscriber): Int {
@@ -122,7 +122,7 @@ public object SubscriberRepository {
         }
 
         return transaction {
-            val now = Clock.System.now()
+            val now = nowInstant()
             val id = SubscriberTable.insertAndGetId {
                 it[SubscriberTable.type] = type
                 it[SubscriberTable.platformId] = platformId

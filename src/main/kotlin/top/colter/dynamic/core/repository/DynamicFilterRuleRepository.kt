@@ -1,6 +1,5 @@
 package top.colter.dynamic.core.repository
 
-import kotlinx.datetime.Clock
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
@@ -16,6 +15,7 @@ import top.colter.dynamic.core.data.DynamicFilterRule
 import top.colter.dynamic.core.data.DynamicFilterRuleType
 import top.colter.dynamic.core.table.DynamicFilterRuleTable
 import top.colter.dynamic.core.table.SubscriptionTable
+import top.colter.dynamic.core.tools.nowInstant
 
 public object DynamicFilterRuleRepository {
     public fun addElementRule(
@@ -126,7 +126,7 @@ public object DynamicFilterRuleRepository {
             if (existed != null) {
                 UpsertResult(value = existed, created = false, updated = false)
             } else {
-                val now = Clock.System.now()
+                val now = nowInstant()
                 val id = DynamicFilterRuleTable.insertAndGetId {
                     it[DynamicFilterRuleTable.subscriptionId] = EntityID(subscriptionId, SubscriptionTable)
                     it[DynamicFilterRuleTable.ruleType] = ruleType

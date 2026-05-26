@@ -1,6 +1,5 @@
 package top.colter.dynamic.core.repository
 
-import kotlinx.datetime.Clock
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
@@ -13,12 +12,14 @@ import top.colter.dynamic.core.data.Message
 import top.colter.dynamic.core.data.MessageDelivery
 import top.colter.dynamic.core.data.MessageTarget
 import top.colter.dynamic.core.table.MessageDeliveryTable
+import top.colter.dynamic.core.tools.nowInstant
 
 public object MessageDeliveryRepository {
     public fun createPending(message: Message): List<MessageDelivery> {
         return transaction {
             message.targets.forEach { target ->
                 MessageDeliveryTable.insertIgnore {
+                    val now = nowInstant()
                     it[messageId] = message.id
                     it[platformId] = target.platformId
                     it[targetType] = target.type
@@ -26,8 +27,8 @@ public object MessageDeliveryRepository {
                     it[status] = DeliveryStatus.PENDING
                     it[attempts] = 0
                     it[lastError] = null
-                    it[createdAt] = Clock.System.now()
-                    it[updatedAt] = Clock.System.now()
+                    it[createdAt] = now
+                    it[updatedAt] = now
                 }
             }
             findByMessageIdInCurrentTransaction(message.id)
@@ -76,7 +77,7 @@ public object MessageDeliveryRepository {
                 it[MessageDeliveryTable.status] = status
                 it[attempts] = currentAttempts + 1
                 it[lastError] = error
-                it[updatedAt] = Clock.System.now()
+                it[updatedAt] = nowInstant()
             } > 0
         }
     }

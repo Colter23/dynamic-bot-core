@@ -66,5 +66,8 @@ tasks.test {
 }
 kotlin {
     explicitApi()
+    compilerOptions {
+        optIn.add("kotlin.time.ExperimentalTime")
+    }
     jvmToolchain(21)
 }
