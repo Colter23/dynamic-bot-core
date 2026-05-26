@@ -53,6 +53,12 @@ public object SubscriberRepository {
         }
     }
 
+    public fun findAll(): List<Subscriber> {
+        return transaction {
+            SubscriberTable.selectAll().map { it.toSubscriber() }
+        }
+    }
+
     public fun deleteById(id: Int): Boolean {
         return transaction {
             SubscriberTable.deleteWhere { SubscriberTable.id eq id } > 0

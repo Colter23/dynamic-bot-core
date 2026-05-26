@@ -40,6 +40,28 @@ class SubscriberRepositoryTest {
         assertNotNull(SubscriberRepository.findByPlatformAndTarget("onebot", SubscriberType.USER, "10001"))
     }
 
+    @Test
+    fun findAllShouldReturnPersistedSubscribers() {
+        initDb("dynamic-bot-core-subscriber-find-all-db")
+
+        SubscriberRepository.upsert(
+            platformId = "onebot",
+            targetId = "10001",
+            name = "group-a",
+            type = SubscriberType.GROUP,
+        )
+        SubscriberRepository.upsert(
+            platformId = "discord",
+            targetId = "20001",
+            name = "channel-a",
+            type = SubscriberType.CHANNEL,
+        )
+
+        val subscribers = SubscriberRepository.findAll()
+
+        assertEquals(listOf("discord", "onebot"), subscribers.map { it.platformId }.sorted())
+    }
+
     private fun initDb(prefix: String) {
         val tempDir = createTempDirectory(prefix).toFile()
         PersistenceManager.init(tempDir.resolve("test.db").path)
