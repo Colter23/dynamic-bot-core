@@ -4,6 +4,13 @@ public interface PublisherLoginProvider {
     public val supportedLoginMethods: Set<PublisherLoginMethod>
         get() = emptySet()
 
+    public suspend fun checkLoginState(): PublisherLoginResult {
+        return PublisherLoginResult(
+            status = PublisherLoginStatus.UNSUPPORTED,
+            message = "login status check is unsupported",
+        )
+    }
+
     public suspend fun loginByCookie(cookie: String): PublisherLoginResult {
         return PublisherLoginResult(
             status = PublisherLoginStatus.UNSUPPORTED,
@@ -30,6 +37,7 @@ public enum class PublisherLoginMethod {
 public enum class PublisherLoginStatus {
     SUCCESS,
     PENDING,
+    CANCELED,
     EXPIRED,
     FAILED,
     UNSUPPORTED,
