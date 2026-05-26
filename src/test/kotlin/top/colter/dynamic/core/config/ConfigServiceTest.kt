@@ -96,4 +96,50 @@ class ConfigServiceTest {
         assertTrue(DefaultConfigService.exists(pluginA))
         assertTrue(!DefaultConfigService.exists(pluginB))
     }
+
+    @Test
+    fun configFormSpecShouldKeepFieldMetadata() {
+        val spec = ConfigFormSpec(
+            title = "Test",
+            fields = listOf(
+                ConfigFieldSpec(
+                    path = "token",
+                    label = "Token",
+                    type = ConfigFieldType.SECRET,
+                    secret = true,
+                    restartRequired = true,
+                    restartTarget = "test-plugin",
+                )
+            ),
+        )
+
+        assertEquals("token", spec.fields.single().path)
+        assertEquals(true, spec.fields.single().secret)
+        assertEquals(true, spec.fields.single().restartRequired)
+        assertEquals("test-plugin", spec.fields.single().restartTarget)
+    }
+
+    @Test
+    fun configurablePluginShouldExposeDefaultMetadataAndApplyResult() {
+        val plugin = object : ConfigurablePlugin<TestConfig> {
+            private var current = TestConfig()
+
+            override val configId: String = "test-plugin"
+            override val configClass = TestConfig::class
+            override val configFormSpec = ConfigFormSpec("Test", fields = emptyList())
+
+            override fun currentConfig(): TestConfig = current
+
+            override fun applyConfig(next: TestConfig): ConfigApplyResult {
+                val changed = next != current
+                current = next
+                return ConfigApplyResult(changed = changed)
+            }
+        }
+
+        assertEquals("test-plugin", plugin.configName)
+        assertEquals("", plugin.configDescription)
+        assertEquals(true, plugin.applyConfig(TestConfig(enabled = false)).changed)
+        assertEquals(false, plugin.applyConfig(TestConfig(enabled = false)).changed)
+    }
 }

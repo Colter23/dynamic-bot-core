@@ -1,0 +1,67 @@
+package top.colter.dynamic.core.config
+
+import kotlinx.serialization.Serializable
+import kotlin.reflect.KClass
+
+@Serializable
+public data class ConfigFormSpec(
+    val title: String,
+    val description: String = "",
+    val fields: List<ConfigFieldSpec>,
+)
+
+@Serializable
+public data class ConfigFieldSpec(
+    val path: String,
+    val label: String,
+    val type: ConfigFieldType,
+    val section: String = "",
+    val description: String = "",
+    val options: List<ConfigFieldOption> = emptyList(),
+    val required: Boolean = false,
+    val secret: Boolean = false,
+    val min: Long? = null,
+    val max: Long? = null,
+    val restartRequired: Boolean = false,
+    val restartTarget: String? = null,
+)
+
+@Serializable
+public data class ConfigFieldOption(
+    val value: String,
+    val label: String = value,
+)
+
+@Serializable
+public enum class ConfigFieldType {
+    TEXT,
+    TEXTAREA,
+    NUMBER,
+    BOOLEAN,
+    SELECT,
+    SECRET,
+    TEMPLATE_MAP,
+    COMMAND_PERMISSIONS,
+}
+
+@Serializable
+public data class ConfigApplyResult(
+    val changed: Boolean,
+    val restartRequired: Boolean = false,
+    val restartTargets: List<String> = emptyList(),
+    val message: String = if (changed) "config saved" else "config unchanged",
+)
+
+public interface ConfigurablePlugin<T : Any> {
+    public val configId: String
+    public val configName: String
+        get() = configId
+    public val configDescription: String
+        get() = ""
+    public val configClass: KClass<T>
+    public val configFormSpec: ConfigFormSpec
+
+    public fun currentConfig(): T
+
+    public fun applyConfig(next: T): ConfigApplyResult
+}
