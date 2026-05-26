@@ -33,6 +33,21 @@ class PublisherCursorRepositoryTest {
         assertEquals(listOf("d,1", "d2"), state.recentDynamicIds)
     }
 
+    @Test
+    fun shouldCreateBaselineOnlyWhenCursorIsMissing() {
+        val tempDir = createTempDirectory("publisher-cursor-baseline-test").toFile()
+        PersistenceManager.init(tempDir.resolve("test.db").path)
+        seedPublisher(1)
+
+        val baseline = PublisherCursorRepository.ensureBaseline(1, 100L)
+        assertEquals(100L, baseline.lastSeenAt)
+        assertTrue(PublisherCursorRepository.hasSeen(1, "__baseline__100"))
+
+        val existing = PublisherCursorRepository.ensureBaseline(1, 200L)
+        assertEquals(baseline, existing)
+        assertEquals(100L, PublisherCursorRepository.findByPublisherId(1)?.lastSeenAt)
+    }
+
     private fun seedPublisher(id: Int) {
         PublisherRepository.create(
             Publisher(

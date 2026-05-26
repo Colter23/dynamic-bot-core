@@ -15,7 +15,12 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import top.colter.dynamic.core.command.CommandRegistry
 import top.colter.dynamic.core.event.CommandResultEvent
+import top.colter.dynamic.core.event.EventManger
+import top.colter.dynamic.core.event.Listener
+import top.colter.dynamic.core.event.ListenerToken
 import top.colter.dynamic.core.event.MessageEvent
+import top.colter.dynamic.core.event.SubscriptionChangedEvent
+import top.colter.dynamic.core.event.register
 import top.colter.dynamic.core.link.DynamicLinkResolver
 import top.colter.dynamic.core.tools.logger
 import java.io.File
@@ -37,6 +42,11 @@ public class PluginManager(
     private val plugins = ConcurrentHashMap<String, PluginInfo>()
     private val inFlightDispatchJobs = ConcurrentHashMap.newKeySet<Job>()
     private val lifecycleLock: Any = Any()
+    private val subscriptionChangedListenerToken: ListenerToken = object : Listener<SubscriptionChangedEvent> {
+        override suspend fun onMessage(event: SubscriptionChangedEvent) {
+            dispatchSubscriptionChangedToSources(event)
+        }
+    }.register<SubscriptionChangedEvent>()
 
     @Volatile
     private var isShuttingDown: Boolean = false
@@ -232,12 +242,40 @@ public class PluginManager(
         }
     }
 
+    public fun dispatchSubscriptionChangedToSources(event: SubscriptionChangedEvent) {
+        if (isShuttingDown) {
+            logger.warn {
+                "publisherId=${event.publisher.id} subscriptionId=${event.subscription.id} action=dispatch_subscription skipped=manager_shutting_down"
+            }
+            return
+        }
+
+        activeDynamicSourcePlugins().forEach { info ->
+            val source = info.instance as? DynamicSourcePlugin ?: return@forEach
+            val job = scope.launch {
+                if (isShuttingDown) return@launch
+                runCatching { source.onSubscriptionChanged(event) }
+                    .onFailure {
+                        logger.error(it) {
+                            "pluginId=${info.descriptor.id} capabilities=${info.descriptor.capabilities} state=${info.state} " +
+                                "publisherId=${event.publisher.id} subscriptionId=${event.subscription.id} action=dispatch_subscription"
+                        }
+                    }
+            }
+            inFlightDispatchJobs.add(job)
+            job.invokeOnCompletion {
+                inFlightDispatchJobs.remove(job)
+            }
+        }
+    }
+
     public fun shutdown() {
         synchronized(lifecycleLock) {
             if (isShuttingDown) return
             isShuttingDown = true
         }
         stopAllPlugins()
+        EventManger.removeListener(subscriptionChangedListenerToken)
         runBlocking {
             withTimeoutOrNull(shutdownDrainTimeoutMs) {
                 while (inFlightDispatchJobs.isNotEmpty()) {

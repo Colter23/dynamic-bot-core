@@ -21,6 +21,7 @@ private val recentDynamicIdsSerializer = ListSerializer(String.serializer())
 
 public object PublisherCursorRepository {
     private const val MAX_RECENT_DYNAMIC_IDS: Int = 50
+    private const val BASELINE_DYNAMIC_ID_PREFIX: String = "__baseline__"
 
     public fun findByPublisherId(publisherId: Int): PublisherCursor? {
         return transaction {
@@ -35,6 +36,11 @@ public object PublisherCursorRepository {
     public fun hasSeen(publisherId: Int, dynamicId: String): Boolean {
         val state = findByPublisherId(publisherId) ?: return false
         return state.hasSeen(dynamicId)
+    }
+
+    public fun ensureBaseline(publisherId: Int, timestamp: Long): PublisherCursor {
+        findByPublisherId(publisherId)?.let { return it }
+        return markSeen(publisherId, "$BASELINE_DYNAMIC_ID_PREFIX$timestamp", timestamp)
     }
 
     public fun markSeen(publisherId: Int, dynamicId: String, timestamp: Long): PublisherCursor {

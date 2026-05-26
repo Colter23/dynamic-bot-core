@@ -13,6 +13,9 @@ import top.colter.dynamic.core.data.EntityState
 import top.colter.dynamic.core.data.Publisher
 import top.colter.dynamic.core.data.Subscriber
 import top.colter.dynamic.core.data.Subscription
+import top.colter.dynamic.core.event.SubscriptionChangedEvent
+import top.colter.dynamic.core.event.SubscriptionChangeType
+import top.colter.dynamic.core.event.broadcast
 import top.colter.dynamic.core.table.PublisherTable
 import top.colter.dynamic.core.table.SubscriberTable
 import top.colter.dynamic.core.table.SubscriptionTable
@@ -21,6 +24,11 @@ import top.colter.dynamic.core.tools.nowInstant
 public data class SubscriptionSubscriber(
     val subscription: Subscription,
     val subscriber: Subscriber,
+)
+
+public data class PublisherSubscribers(
+    val publisher: Publisher,
+    val subscribers: List<Subscriber>,
 )
 
 public object SubscriptionRepository {
@@ -80,16 +88,30 @@ public object SubscriptionRepository {
     }
 
     public fun subscribe(subscriberId: Int, publisherId: Int): Boolean {
-        require(SubscriberRepository.findById(subscriberId) != null) { "subscriberId does not exist: $subscriberId" }
-        require(PublisherRepository.findById(publisherId) != null) { "publisherId does not exist: $publisherId" }
+        val subscriber = SubscriberRepository.findById(subscriberId)
+        require(subscriber != null) { "subscriberId does not exist: $subscriberId" }
+        val publisher = PublisherRepository.findById(publisherId)
+        require(publisher != null) { "publisherId does not exist: $publisherId" }
 
-        return transaction {
+        val inserted = transaction {
             SubscriptionTable.insertIgnore {
                 it[SubscriptionTable.subscriberId] = EntityID(subscriberId, SubscriberTable)
                 it[SubscriptionTable.publisherId] = EntityID(publisherId, PublisherTable)
                 it[createdAt] = nowInstant()
             }.insertedCount > 0
         }
+        if (inserted) {
+            val subscription = findBySubscriberAndPublisher(subscriberId, publisherId)
+                ?: error("subscription was inserted but cannot be found: subscriberId=$subscriberId publisherId=$publisherId")
+            SubscriptionChangedEvent(
+                changeType = SubscriptionChangeType.SUBSCRIBED,
+                subscription = subscription,
+                publisher = publisher,
+                subscriber = subscriber,
+                changedAtEpochSeconds = subscription.createdAtEpochSeconds,
+            ).broadcast()
+        }
+        return inserted
     }
 
     public fun findBySubscriberAndPublisher(subscriberId: Int, publisherId: Int): Subscription? {
@@ -107,12 +129,24 @@ public object SubscriptionRepository {
 
     public fun unsubscribe(subscriberId: Int, publisherId: Int): Boolean {
         val subscription = findBySubscriberAndPublisher(subscriberId, publisherId) ?: return false
+        val subscriber = SubscriberRepository.findById(subscription.subscriberId)
+        val publisher = PublisherRepository.findById(subscription.publisherId)
         DynamicFilterRuleRepository.clearBySubscriptionId(subscription.id)
-        return transaction {
+        val removed = transaction {
             SubscriptionTable.deleteWhere {
                 SubscriptionTable.id eq subscription.id
             } > 0
         }
+        if (removed && subscriber != null && publisher != null) {
+            SubscriptionChangedEvent(
+                changeType = SubscriptionChangeType.UNSUBSCRIBED,
+                subscription = subscription,
+                publisher = publisher,
+                subscriber = subscriber,
+                changedAtEpochSeconds = nowInstant().epochSeconds,
+            ).broadcast()
+        }
+        return removed
     }
 
     public fun countByPublisherId(publisherId: Int): Long {
@@ -177,6 +211,17 @@ public object SubscriptionRepository {
                     .mapNotNull(subscribersById::get)
             }.filterValues { it.isNotEmpty() }
         }
+    }
+
+    public fun findActivePublisherWithSubscribersById(publisherId: Int): PublisherSubscribers? {
+        val publisher = PublisherRepository.findById(publisherId) ?: return null
+        if (publisher.state != EntityState.ACTIVE) return null
+
+        val subscribers = findSubscribersByPublisherId(publisherId)
+            .filter { it.state == EntityState.ACTIVE }
+        if (subscribers.isEmpty()) return null
+
+        return PublisherSubscribers(publisher, subscribers)
     }
 
     public fun findAll(): List<Subscription> {
