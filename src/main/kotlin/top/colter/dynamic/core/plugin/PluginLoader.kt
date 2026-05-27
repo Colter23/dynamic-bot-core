@@ -14,13 +14,13 @@ public class PluginLoader {
         try {
             val pluginClass = classLoader.loadClass(descriptor.mainClass)
             val instance = pluginClass.getDeclaredConstructor().newInstance() as? Plugin
-                ?: throw IllegalArgumentException("Class ${descriptor.mainClass} does not implement Plugin")
+                ?: throw IllegalArgumentException("${descriptor.mainClass} 类未实现插件")
 
             validatePluginCapabilities(descriptor, instance)
             return LoadedPlugin(instance, classLoader)
         } catch (e: Throwable) {
             runCatching { classLoader.close() }
-                .onFailure { logger.warn(it) { "Failed to close classloader for ${descriptor.id}" } }
+                .onFailure { logger.warn(it) { "关闭插件类加载器失败：pluginId=${descriptor.id}" } }
             throw e
         }
     }

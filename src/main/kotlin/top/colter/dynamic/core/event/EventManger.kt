@@ -75,7 +75,7 @@ public object EventManger {
                 runCatching { entry.listener.onMessage(event) }
                     .onFailure {
                         logger.error(it) {
-                            "eventType=$eventName listenerToken=${entry.token.id} action=dispatch result=failed"
+                            "事件分发失败：event=$eventName，listener=${entry.token.id}"
                         }
                     }
             }

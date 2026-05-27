@@ -19,12 +19,12 @@ public class PluginScanner(
     public fun scanForPlugins(): List<ScanResult> {
         if (!pluginDir.exists()) {
             pluginDir.mkdirs()
-            logger.info { "Plugin directory created: ${pluginDir.absolutePath}" }
+            logger.info { "插件目录已创建：${pluginDir.absolutePath}" }
             return emptyList()
         }
 
         if (!pluginDir.isDirectory) {
-            logger.error { "Plugin path is not a directory: ${pluginDir.absolutePath}" }
+            logger.error { "插件路径不是目录：${pluginDir.absolutePath}" }
             return emptyList()
         }
 
@@ -32,7 +32,7 @@ public class PluginScanner(
             .listFiles { file -> file.isFile && file.extension.equals("jar", ignoreCase = true) }
             ?.mapNotNull { jarFile ->
                 runCatching { parsePluginDescriptor(jarFile) }
-                    .onFailure { logger.error(it) { "Failed to parse plugin descriptor from ${jarFile.name}" } }
+                    .onFailure { logger.error(it) { "解析插件描述失败：jar=${jarFile.name}" } }
                     .getOrNull()
                     ?.let { ScanResult(it, jarFile) }
             }

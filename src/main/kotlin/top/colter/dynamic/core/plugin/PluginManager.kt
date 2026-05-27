@@ -64,9 +64,9 @@ public class PluginManager(
                     loadPlugin(scanResult)
                     result.loadedPlugins.add(descriptor.id)
                 }.onFailure { e ->
-                    result.failedPlugins[descriptor.id] = e.message ?: e::class.simpleName ?: "Unknown error"
+                    result.failedPlugins[descriptor.id] = e.message ?: e::class.simpleName ?: "未知错误"
                     logger.error(e) {
-                        "pluginId=${descriptor.id} capabilities=${descriptor.capabilities} state=FAILED action=load"
+                        "插件加载失败：pluginId=${descriptor.id}"
                     }
                 }
             }
@@ -91,14 +91,14 @@ public class PluginManager(
 
             if (info.state == PluginState.STOPPED) {
                 logger.warn {
-                    "pluginId=$pluginId capabilities=${info.descriptor.capabilities} state=STOPPED action=start denied=reload_required"
+                    "插件启动被拒绝，需重新加载：pluginId=$pluginId"
                 }
                 return
             }
 
             if (info.state != PluginState.LOADED) {
                 logger.warn {
-                    "pluginId=$pluginId capabilities=${info.descriptor.capabilities} state=${info.state} action=start skipped"
+                    "跳过插件启动：pluginId=$pluginId，状态=${info.state}"
                 }
                 return
             }
@@ -110,13 +110,13 @@ public class PluginManager(
                 registerCommands(info)
                 updateState(pluginId, PluginState.ACTIVE)
                 logger.info {
-                    "pluginId=$pluginId capabilities=${info.descriptor.capabilities} state=ACTIVE action=start"
+                    "插件已启动：pluginId=$pluginId"
                 }
             }.onFailure { e ->
                 CommandRegistry.unregisterByOwner(pluginId)
                 updateState(pluginId, PluginState.FAILED, e)
                 logger.error(e) {
-                    "pluginId=$pluginId capabilities=${info.descriptor.capabilities} state=FAILED action=start"
+                    "插件启动失败：pluginId=$pluginId"
                 }
             }
         }
@@ -142,7 +142,7 @@ public class PluginManager(
             if (info.state == PluginState.STOPPED) {
                 CommandRegistry.unregisterByOwner(pluginId)
                 runCatching { (info.classLoader as? URLClassLoader)?.close() }
-                    .onFailure { logger.warn(it) { "pluginId=$pluginId action=close_classloader result=failed" } }
+                    .onFailure { logger.warn(it) { "关闭插件类加载器失败：pluginId=$pluginId" } }
                 return
             }
 
@@ -155,12 +155,12 @@ public class PluginManager(
                 (info.classLoader as? URLClassLoader)?.close()
                 updateState(pluginId, PluginState.STOPPED)
                 logger.info {
-                    "pluginId=$pluginId capabilities=${info.descriptor.capabilities} state=STOPPED action=stop"
+                    "插件已停止：pluginId=$pluginId"
                 }
             }.onFailure { e ->
                 updateState(pluginId, PluginState.FAILED, e)
                 logger.error(e) {
-                    "pluginId=$pluginId capabilities=${info.descriptor.capabilities} state=FAILED action=stop"
+                    "插件停止失败：pluginId=$pluginId"
                 }
             }
         }
@@ -174,7 +174,7 @@ public class PluginManager(
             stopPlugin(pluginId)
             val removed = plugins.remove(pluginId) != null
             if (removed) {
-                logger.info { "pluginId=$pluginId state=UNLOADED action=unload" }
+                logger.info { "插件已卸载：pluginId=$pluginId" }
             }
             return removed
         }
@@ -183,8 +183,8 @@ public class PluginManager(
     public fun reloadPlugin(pluginId: String): PluginReloadResult {
         synchronized(lifecycleLock) {
             if (!plugins.containsKey(pluginId)) {
-                val message = "plugin not found: $pluginId"
-                logger.warn { "pluginId=$pluginId action=reload result=not_found" }
+                val message = "插件不存在：$pluginId"
+                logger.warn { "插件重载失败，未找到插件：pluginId=$pluginId" }
                 return PluginReloadResult(
                     pluginId = pluginId,
                     success = false,
@@ -197,8 +197,8 @@ public class PluginManager(
             unloadPlugin(pluginId)
             val scanResult = scanner.scanForPlugins().firstOrNull { it.descriptor.id == pluginId }
             if (scanResult == null) {
-                val message = "plugin jar not found: $pluginId"
-                logger.warn { "pluginId=$pluginId action=reload result=jar_not_found" }
+                val message = "插件文件不存在：$pluginId"
+                logger.warn { "插件重载失败，未找到插件文件：pluginId=$pluginId" }
                 return PluginReloadResult(
                     pluginId = pluginId,
                     success = false,
@@ -218,11 +218,11 @@ public class PluginManager(
                         success = true,
                         changed = true,
                         pluginState = info.state,
-                        message = "plugin reloaded: $pluginId",
+                        message = "插件已重载：$pluginId",
                     )
                 } else {
                     val message = info?.error?.message
-                        ?: "plugin reload finished with state=${info?.state ?: "UNKNOWN"}"
+                        ?: "插件重载结束但状态异常：${info?.state ?: "未知"}"
                     PluginReloadResult(
                         pluginId = pluginId,
                         success = false,
@@ -233,14 +233,14 @@ public class PluginManager(
                     )
                 }
             }.getOrElse {
-                logger.error(it) { "pluginId=$pluginId action=reload result=failed" }
+                logger.error(it) { "插件重载失败：pluginId=$pluginId" }
                 PluginReloadResult(
                     pluginId = pluginId,
                     success = false,
                     changed = true,
                     pluginState = plugins[pluginId]?.state,
-                    message = it.message ?: it::class.simpleName ?: "plugin reload failed",
-                    error = it.message ?: it::class.qualifiedName ?: "plugin reload failed",
+                    message = it.message ?: it::class.simpleName ?: "插件重载失败",
+                    error = it.message ?: it::class.qualifiedName ?: "插件重载失败",
                 )
             }
         }
@@ -248,7 +248,7 @@ public class PluginManager(
 
     public fun dispatchMessageToSinks(event: MessageEvent) {
         if (isShuttingDown) {
-            logger.warn { "eventId=${event.message.id} action=dispatch skipped=manager_shutting_down" }
+            logger.debug { "关闭中跳过消息分发：messageId=${event.message.id}" }
             return
         }
 
@@ -261,7 +261,7 @@ public class PluginManager(
                     runCatching { sink.onMessage(event) }
                         .onFailure {
                             logger.error(it) {
-                                "pluginId=${info.descriptor.id} capabilities=${info.descriptor.capabilities} state=${info.state} eventId=$eventId action=dispatch"
+                                "消息分发失败：pluginId=${info.descriptor.id}，messageId=$eventId"
                             }
                         }
                 }
@@ -275,7 +275,7 @@ public class PluginManager(
 
     public fun dispatchCommandResultToSinks(event: CommandResultEvent) {
         if (isShuttingDown) {
-            logger.warn { "traceId=${event.inReplyTo} action=dispatch_command_result skipped=manager_shutting_down" }
+            logger.debug { "关闭中跳过命令结果分发：traceId=${event.inReplyTo}" }
             return
         }
 
@@ -287,7 +287,7 @@ public class PluginManager(
                     runCatching { sink.onCommandResult(event) }
                         .onFailure {
                             logger.error(it) {
-                                "pluginId=${info.descriptor.id} capabilities=${info.descriptor.capabilities} state=${info.state} traceId=${event.inReplyTo} action=dispatch_command_result"
+                                "命令结果分发失败：pluginId=${info.descriptor.id}，traceId=${event.inReplyTo}"
                             }
                         }
                 }
@@ -301,8 +301,8 @@ public class PluginManager(
 
     public fun dispatchSubscriptionChangedToSources(event: SubscriptionChangedEvent) {
         if (isShuttingDown) {
-            logger.warn {
-                "publisherId=${event.publisher.id} subscriptionId=${event.subscription.id} action=dispatch_subscription skipped=manager_shutting_down"
+            logger.debug {
+                "关闭中跳过订阅变更分发：publisherId=${event.publisher.id}，subscriptionId=${event.subscription.id}"
             }
             return
         }
@@ -314,8 +314,7 @@ public class PluginManager(
                 runCatching { source.onSubscriptionChanged(event) }
                     .onFailure {
                         logger.error(it) {
-                            "pluginId=${info.descriptor.id} capabilities=${info.descriptor.capabilities} state=${info.state} " +
-                                "publisherId=${event.publisher.id} subscriptionId=${event.subscription.id} action=dispatch_subscription"
+                            "订阅变更分发失败：pluginId=${info.descriptor.id}，publisherId=${event.publisher.id}，subscriptionId=${event.subscription.id}"
                         }
                     }
             }
@@ -338,9 +337,9 @@ public class PluginManager(
                 while (inFlightDispatchJobs.isNotEmpty()) {
                     inFlightDispatchJobs.toList().forEach { it.join() }
                 }
-            } ?: logger.warn { "action=shutdown result=dispatch_drain_timeout timeoutMs=$shutdownDrainTimeoutMs" }
+            } ?: logger.warn { "关闭等待分发任务超时：timeoutMs=$shutdownDrainTimeoutMs" }
         }
-        scope.cancel("Plugin manager shutdown")
+        scope.cancel("插件管理器关闭")
     }
 
     public fun getDynamicSourcePlugins(): List<PluginInfo> {
@@ -380,8 +379,8 @@ public class PluginManager(
             sourceJarPath = scanResult.jarFile.absolutePath,
         )
         plugins[descriptor.id] = info
-        logger.info {
-            "pluginId=${descriptor.id} capabilities=${descriptor.capabilities} state=LOADED apiVersion=${descriptor.apiVersion} action=load"
+        logger.debug {
+            "插件已加载：pluginId=${descriptor.id}，api=${descriptor.apiVersion}，能力=${descriptor.capabilities}"
         }
     }
 

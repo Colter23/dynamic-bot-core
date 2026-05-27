@@ -43,7 +43,7 @@ public object DefaultConfigService : ConfigService {
                     path.outputStream().use { output ->
                         objectMapper.writeValue(output, defaultConfig)
                     }
-                    logger.info { "pluginId=$pluginId action=config_create path=${path.toAbsolutePath()}" }
+                    logger.info { "配置文件已创建：pluginId=$pluginId，path=${path.toAbsolutePath()}" }
                     defaultConfig
                 } else {
                     path.inputStream().use { input ->

@@ -92,7 +92,7 @@ internal class TaskRuntime(
                     finish(TaskStatus.CANCELLED)
                 } catch (t: Throwable) {
                     recordFailure(t)
-                    logger.error(t) { "Task runtime failed: ${task.id}" }
+                    logger.error(t) { "任务运行异常：taskId=${task.id}" }
                     finish(TaskStatus.FAILED)
                 }
             }
@@ -179,7 +179,7 @@ internal class TaskRuntime(
             throw e
         } catch (t: Throwable) {
             recordFailure(t)
-            logger.error(t) { "Task execution failed: ${task.id}" }
+            logger.error(t) { "任务执行失败：taskId=${task.id}" }
             false
         } finally {
             synchronized(lock) {
@@ -208,7 +208,7 @@ internal class TaskRuntime(
 
     private fun recordFailure(t: Throwable) {
         synchronized(lock) {
-            lastErrorSummary = t.message ?: t::class.simpleName ?: "Unknown error"
+            lastErrorSummary = t.message ?: t::class.simpleName ?: "未知错误"
         }
     }
 
