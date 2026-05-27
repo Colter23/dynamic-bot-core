@@ -10,11 +10,11 @@ import kotlinx.serialization.Serializable
  */
 @Serializable
 public data class Dynamic(
-    val platform: PlatformDescriptor,
+    override val platform: PlatformDescriptor,
     val dynamicId: String,
-    val publisher: Publisher,
-    val time: Long,
-    val link: String,
+    override val publisher: Publisher,
+    override val time: Long,
+    override val link: String,
 
     // 平台通知
     val notice: String? = null,
@@ -29,7 +29,13 @@ public data class Dynamic(
 
     val stats: DynamicStats? = null,
     val origin: Dynamic? = null
-)
+) : SourceUpdate {
+    override val updateId: String
+        get() = dynamicId
+
+    override val updateType: String
+        get() = "dynamic"
+}
 
 /**
  * 统计

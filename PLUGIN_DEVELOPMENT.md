@@ -4,7 +4,7 @@
 The main application loads plugin JAR files from the `plugins/` directory.
 
 Plugins declare capabilities instead of a single type:
-- `DYNAMIC_SOURCE`: detects dynamics on non-IM platforms and emits `DynamicEvent`.
+- `DYNAMIC_SOURCE`: detects source updates such as dynamics or live-state changes on non-IM platforms and emits `SourceUpdateEvent`.
 - `MESSAGE_SINK`: consumes outgoing `MessageEvent` and `CommandResultEvent` for IM platforms.
 - `COMMAND_CONTRIBUTOR`: contributes command handlers to the main command registry.
 - `LINK_RESOLVER`: parses platform links and resolves them into dynamic payloads on demand.

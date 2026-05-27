@@ -1,11 +1,11 @@
 package top.colter.dynamic.core.event
 
-import top.colter.dynamic.core.data.Dynamic
+import top.colter.dynamic.core.data.SourceUpdate
 import top.colter.dynamic.core.data.Subscriber
 
-public class DynamicEvent(
+public class SourceUpdateEvent(
     source: String,
     public val target: Subscriber? = null,
     public val label: String? = null,
-    public val dynamic: Dynamic
-) : AbstractEvent(source) {}
+    public val update: SourceUpdate,
+) : AbstractEvent(source)

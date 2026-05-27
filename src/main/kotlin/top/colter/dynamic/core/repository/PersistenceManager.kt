@@ -8,6 +8,7 @@ import top.colter.dynamic.core.table.DynamicFilterRuleTable
 import top.colter.dynamic.core.table.MessageDeliveryTable
 import top.colter.dynamic.core.table.PlatformDescriptorTable
 import top.colter.dynamic.core.table.PublisherCursorTable
+import top.colter.dynamic.core.table.PublisherLiveStatusTable
 import top.colter.dynamic.core.table.PublisherTable
 import top.colter.dynamic.core.table.SubscriberTable
 import top.colter.dynamic.core.table.SubscriptionTable
@@ -36,6 +37,7 @@ public object PersistenceManager {
             transaction {
                 SchemaUtils.createMissingTablesAndColumns(
                     PublisherTable,
+                    PublisherLiveStatusTable,
                     SubscriberTable,
                     SubscriptionTable,
                     PublisherCursorTable,
