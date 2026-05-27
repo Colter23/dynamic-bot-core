@@ -4,8 +4,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory
 import com.fasterxml.jackson.module.kotlin.registerKotlinModule
-import com.sun.org.apache.bcel.internal.util.Args.require
-import top.colter.dynamic.core.tools.logger
+import top.colter.dynamic.core.tools.loggerFor
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
@@ -13,6 +12,8 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.io.path.inputStream
 import kotlin.io.path.outputStream
 import kotlin.reflect.KClass
+
+private val logger = loggerFor<DefaultConfigService>()
 
 public interface ConfigService {
     public fun <T : Any> loadOrCreate(pluginId: String, clazz: KClass<T>, defaultProvider: () -> T): T

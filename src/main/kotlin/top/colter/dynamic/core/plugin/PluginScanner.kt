@@ -1,9 +1,11 @@
 package top.colter.dynamic.core.plugin
 
 import com.fasterxml.jackson.databind.ObjectMapper
-import top.colter.dynamic.core.tools.logger
+import top.colter.dynamic.core.tools.loggerFor
 import java.io.File
 import java.util.jar.JarFile
+
+private val logger = loggerFor<PluginScanner>()
 
 public class PluginScanner(
     private val pluginDir: File,

@@ -1,8 +1,10 @@
 package top.colter.dynamic.core.plugin
 
 import top.colter.dynamic.core.link.DynamicLinkResolver
-import top.colter.dynamic.core.tools.logger
+import top.colter.dynamic.core.tools.loggerFor
 import java.net.URLClassLoader
+
+private val logger = loggerFor<PluginLoader>()
 
 public class PluginLoader {
 

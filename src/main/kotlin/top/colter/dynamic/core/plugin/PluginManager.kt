@@ -22,10 +22,12 @@ import top.colter.dynamic.core.event.MessageEvent
 import top.colter.dynamic.core.event.SubscriptionChangedEvent
 import top.colter.dynamic.core.event.register
 import top.colter.dynamic.core.link.DynamicLinkResolver
-import top.colter.dynamic.core.tools.logger
+import top.colter.dynamic.core.tools.loggerFor
 import java.io.File
 import java.net.URLClassLoader
 import java.util.concurrent.ConcurrentHashMap
+
+private val logger = loggerFor<PluginManager>()
 
 public class PluginManager(
     pluginDirPath: String = "plugins",
