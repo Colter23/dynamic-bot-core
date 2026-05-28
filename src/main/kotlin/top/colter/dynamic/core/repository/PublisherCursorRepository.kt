@@ -6,6 +6,7 @@ import kotlinx.serialization.json.Json
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
@@ -73,6 +74,14 @@ public object PublisherCursorRepository {
         }
 
         return updated
+    }
+
+    public fun deleteByPublisherId(publisherId: Int): Boolean {
+        return transaction {
+            PublisherCursorTable.deleteWhere {
+                PublisherCursorTable.publisherId eq EntityID(publisherId, PublisherTable)
+            } > 0
+        }
     }
 
     private fun updateRecentDynamicIds(previous: PublisherCursor?, dynamicId: String): List<String> {

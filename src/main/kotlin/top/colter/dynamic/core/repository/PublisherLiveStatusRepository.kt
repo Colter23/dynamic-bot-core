@@ -3,6 +3,7 @@ package top.colter.dynamic.core.repository
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
@@ -66,6 +67,14 @@ public object PublisherLiveStatusRepository {
     public fun findAll(): List<PublisherLiveStatus> {
         return transaction {
             PublisherLiveStatusTable.selectAll().map { it.toPublisherLiveStatus() }
+        }
+    }
+
+    public fun deleteByPublisherId(publisherId: Int): Boolean {
+        return transaction {
+            PublisherLiveStatusTable.deleteWhere {
+                PublisherLiveStatusTable.publisherId eq EntityID(publisherId, PublisherTable)
+            } > 0
         }
     }
 }

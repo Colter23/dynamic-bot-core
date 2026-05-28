@@ -23,7 +23,7 @@ public data class Publisher(
     @ImgType(ImageType.USER)
     val pendant: LazyImage? = null,
     @ImgType(ImageType.USER)
-    val header: LazyImage? = null,
+    var header: LazyImage? = null,
 
     val createTime: Long,
     val createUser: Int,
