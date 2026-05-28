@@ -10,4 +10,18 @@ public data class PublisherProfile(
     val face: LazyImage,
     val header: LazyImage? = null,
     val pendant: LazyImage? = null,
-)
+) {
+    public fun toSnapshot(): PublisherSnapshot = PublisherSnapshot(
+        identity = PublisherIdentity(
+            platformId = platformId,
+            externalId = externalId,
+            type = type,
+        ),
+        name = name,
+        official = official,
+        state = state,
+        face = face,
+        header = header,
+        pendant = pendant,
+    )
+}

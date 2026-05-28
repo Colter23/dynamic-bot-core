@@ -2,13 +2,7 @@ package top.colter.dynamic.core.data
 
 import java.util.Collections
 import java.util.IdentityHashMap
-import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.descriptors.PrimitiveKind
-import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
-import kotlinx.serialization.descriptors.SerialDescriptor
-import kotlinx.serialization.encoding.Decoder
-import kotlinx.serialization.encoding.Encoder
 import kotlin.reflect.KClass
 import kotlin.reflect.KProperty1
 import kotlin.reflect.full.declaredMemberProperties
@@ -16,26 +10,21 @@ import kotlin.reflect.full.findAnnotation
 import kotlin.reflect.jvm.isAccessible
 import kotlin.reflect.jvm.jvmErasure
 
-@Serializable(LazyImageSerializer::class)
-public data class LazyImage(public val uri: String)
+@Serializable
+public data class LazyImage(
+    public val uri: String,
+    public val alt: String? = null,
+    public val width: Int? = null,
+    public val height: Int? = null,
+    public val mimeType: String? = null,
+    public val category: ImageType = ImageType.UNKNOWN,
+    public val headers: Map<String, String> = emptyMap(),
+)
 
 public data class LazyImageReference(
     public val image: LazyImage,
     public val type: ImageType,
 )
-
-public object LazyImageSerializer : KSerializer<LazyImage> {
-    override val descriptor: SerialDescriptor =
-        PrimitiveSerialDescriptor(LazyImage::class.qualifiedName!!, PrimitiveKind.STRING)
-
-    override fun deserialize(decoder: Decoder): LazyImage {
-        return LazyImage(decoder.decodeString())
-    }
-
-    override fun serialize(encoder: Encoder, value: LazyImage) {
-        encoder.encodeString(value.uri)
-    }
-}
 
 public fun collectLazyImageReferences(obj: Any): List<LazyImageReference> {
     val references = mutableListOf<LazyImageReference>()
@@ -58,7 +47,10 @@ private fun collectLazyImageReferences(
 ) {
     if (value == null) return
     when (value) {
-        is LazyImage -> references += LazyImageReference(value, inheritedType)
+        is LazyImage -> references += LazyImageReference(
+            image = value,
+            type = value.category.takeIf { it != ImageType.UNKNOWN } ?: inheritedType,
+        )
         is Iterable<*> -> value.forEach { collectLazyImageReferences(it, inheritedType, references, visited) }
         else -> collectObjectLazyImageReferences(value, references, visited)
     }
@@ -78,7 +70,11 @@ private fun collectObjectLazyImageReferences(
         val value = property.readValue(obj) ?: return@forEach
 
         if (property.returnType.jvmErasure == LazyImage::class) {
-            references += LazyImageReference(value as LazyImage, imageType)
+            val image = value as LazyImage
+            references += LazyImageReference(
+                image = image,
+                type = image.category.takeIf { it != ImageType.UNKNOWN } ?: imageType,
+            )
         } else {
             collectLazyImageReferences(value, imageType, references, visited)
         }

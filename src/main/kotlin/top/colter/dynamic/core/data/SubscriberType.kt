@@ -20,10 +20,13 @@ public enum class SubscriberType(public val value: Int) {
     USER(1),
     GROUP(2),
     CHANNEL(3),
-    OTHER(9)
+    OTHER(9);
+
+    public companion object
 }
 
-public fun SubscriberType.valueOf(value: Int): SubscriberType = SubscriberType.entries.find { it.value == value }!!
+public fun SubscriberType.Companion.fromValue(value: Int): SubscriberType? =
+    SubscriberType.entries.find { it.value == value }
 
 //@Serializable
 //public enum class SubscriberType {

@@ -7,11 +7,14 @@ import top.colter.dynamic.core.data.DynamicElementType
 import top.colter.dynamic.core.data.DynamicFilterMatcher
 import top.colter.dynamic.core.data.DynamicFilterRule
 import top.colter.dynamic.core.data.DynamicFilterRuleType
-import top.colter.dynamic.core.data.DynamicMedia
-import top.colter.dynamic.core.data.DynamicMediaCard
-import top.colter.dynamic.core.data.DynamicMediaPic
-import top.colter.dynamic.core.data.DynamicMediaVideo
-import top.colter.dynamic.core.data.DynamicMediaVideoStats
+import top.colter.dynamic.core.data.DynamicCardAttachment
+import top.colter.dynamic.core.data.DynamicImageAttachment
+import top.colter.dynamic.core.data.DynamicImageItem
+import top.colter.dynamic.core.data.DynamicLabel
+import top.colter.dynamic.core.data.DynamicMetric
+import top.colter.dynamic.core.data.DynamicReference
+import top.colter.dynamic.core.data.DynamicReferenceKind
+import top.colter.dynamic.core.data.DynamicVideoAttachment
 import top.colter.dynamic.core.data.EntityState
 import top.colter.dynamic.core.data.LazyImage
 import top.colter.dynamic.core.data.PlatformDescriptor
@@ -28,9 +31,9 @@ class DynamicFilterEvaluatorTest {
         val dynamic = demoDynamic()
         val mediaOnlyDynamic = dynamic.copy(
             title = null,
-            notice = null,
+            labels = emptyList(),
             content = null,
-            origin = null,
+            references = emptyList(),
         )
 
         assertTrue(DynamicFilterEvaluator.matches(dynamic, elementRule(DynamicElementType.TEXT)))
@@ -94,26 +97,30 @@ class DynamicFilterEvaluatorTest {
         return Dynamic(
             platform = platform,
             dynamicId = "dynamic-1",
-            publisher = publisher,
+            publisher = publisher.toSnapshot(),
             time = 1L,
             link = "https://example.com/dynamic-link",
             title = "Current Title",
-            notice = "Current Notice",
+            labels = listOf(DynamicLabel("Current Notice")),
             content = DynamicContent("Hello World", listOf(DynamicContentNodeText("Hello World"))),
-            media = DynamicMedia(
-                video = DynamicMediaVideo(
+            attachments = listOf(
+                DynamicVideoAttachment(
                     id = "BV1",
                     title = "Video Secret",
                     description = "Video Description",
                     cover = LazyImage("https://example.com/cover.png"),
                     duration = "01:00",
                     badge = "video",
-                    stats = DynamicMediaVideoStats(play = "1", danmaku = "2", like = "3"),
+                    metrics = listOf(
+                        DynamicMetric(key = "play", display = "1"),
+                        DynamicMetric(key = "danmaku", display = "2"),
+                        DynamicMetric(key = "like", display = "3"),
+                    ),
                     link = "https://example.com/video",
                 ),
-                card = DynamicMediaCard(
+                DynamicCardAttachment(
                     id = "card-1",
-                    type = "card",
+                    cardType = "card",
                     title = "Card Title",
                     description = "Card Secret",
                     badge = "Card Badge",
@@ -122,22 +129,29 @@ class DynamicFilterEvaluatorTest {
                     link = "https://example.com/card",
                 ),
             ),
-            origin = Dynamic(
-                platform = platform,
-                dynamicId = "origin-1",
-                publisher = publisher,
-                time = 1L,
-                link = "https://example.com/origin",
-                content = DynamicContent("Origin Secret", listOf(DynamicContentNodeText("Origin Secret"))),
-                media = DynamicMedia(
-                    pics = listOf(
-                        DynamicMediaPic(
-                            pic = LazyImage("https://example.com/pic.png"),
-                            width = 100,
-                            height = 100,
-                        )
-                    )
-                ),
+            references = listOf(
+                DynamicReference(
+                    kind = DynamicReferenceKind.ORIGIN,
+                    update = Dynamic(
+                        platform = platform,
+                        dynamicId = "origin-1",
+                        publisher = publisher.toSnapshot(),
+                        time = 1L,
+                        link = "https://example.com/origin",
+                        content = DynamicContent("Origin Secret", listOf(DynamicContentNodeText("Origin Secret"))),
+                        attachments = listOf(
+                            DynamicImageAttachment(
+                                images = listOf(
+                                    DynamicImageItem(
+                                        image = LazyImage("https://example.com/pic.png"),
+                                        width = 100,
+                                        height = 100,
+                                    )
+                                )
+                            )
+                        ),
+                    ),
+                )
             ),
         )
     }

@@ -14,7 +14,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 public data class DynamicContent(
     val text: String,
-    val contentNodes: List<DynamicContentNode>
+    val contentNodes: List<DynamicContentNode> = listOf(DynamicContentNodeText(text)),
 )
 
 
@@ -81,6 +81,34 @@ public data class DynamicContentNodeLink(
     val icon: LazyImage? = null,
     val url: String? = null
 ) : DynamicContentNode
+
+@Serializable
+@SerialName("MENTION")
+public data class DynamicContentNodeMention(
+    override val text: String,
+    override val style: DynamicContentStyle? = null,
+    val platformId: String? = null,
+    val externalId: String? = null,
+    val url: String? = null,
+) : DynamicContentNode
+
+@Serializable
+@SerialName("TAG")
+public data class DynamicContentNodeTag(
+    override val text: String,
+    override val style: DynamicContentStyle? = null,
+    val tagType: DynamicContentTagType = DynamicContentTagType.HASHTAG,
+    val externalId: String? = null,
+    val url: String? = null,
+) : DynamicContentNode
+
+@Serializable
+public enum class DynamicContentTagType {
+    HASHTAG,
+    TOPIC,
+    CASHTAG,
+    UNKNOWN,
+}
 
 
 /**

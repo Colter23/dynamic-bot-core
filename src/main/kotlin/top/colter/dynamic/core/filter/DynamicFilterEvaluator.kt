@@ -1,11 +1,19 @@
 package top.colter.dynamic.core.filter
 
 import top.colter.dynamic.core.data.Dynamic
+import top.colter.dynamic.core.data.DynamicAttachmentKind
+import top.colter.dynamic.core.data.DynamicAudioAttachment
+import top.colter.dynamic.core.data.DynamicCardAttachment
 import top.colter.dynamic.core.data.DynamicElementType
+import top.colter.dynamic.core.data.DynamicFileAttachment
 import top.colter.dynamic.core.data.DynamicFilterMatcher
 import top.colter.dynamic.core.data.DynamicFilterRule
 import top.colter.dynamic.core.data.DynamicFilterRuleType
-import top.colter.dynamic.core.data.DynamicMediaCard
+import top.colter.dynamic.core.data.DynamicImageAttachment
+import top.colter.dynamic.core.data.DynamicPollAttachment
+import top.colter.dynamic.core.data.DynamicTagAttachment
+import top.colter.dynamic.core.data.DynamicUnknownAttachment
+import top.colter.dynamic.core.data.DynamicVideoAttachment
 
 public object DynamicFilterEvaluator {
     public fun isBlocked(dynamic: Dynamic, rules: Iterable<DynamicFilterRule>): Boolean {
@@ -46,10 +54,12 @@ public object DynamicFilterEvaluator {
 
         fun visit(item: Dynamic, depth: Int) {
             if (depth > MAX_ORIGIN_DEPTH) return
-            val key = "${item.platform.id}:${item.publisher.id}:${item.dynamicId}"
+            val key = "${item.platform.id}:${item.publisher.externalId}:${item.dynamicId}"
             if (!seenKeys.add(key)) return
             items += item
-            item.origin?.let { origin -> visit(origin, depth + 1) }
+            item.references
+                .mapNotNull { it.update }
+                .forEach { reference -> visit(reference, depth + 1) }
         }
 
         visit(dynamic, 0)
@@ -57,19 +67,22 @@ public object DynamicFilterEvaluator {
     }
 
     private fun Dynamic.hasElement(element: DynamicElementType): Boolean {
-        val media = media
         return when (element) {
             DynamicElementType.TEXT -> hasTextElement()
-            DynamicElementType.IMAGE -> !media?.pics.isNullOrEmpty()
-            DynamicElementType.VIDEO -> media?.video != null
-            DynamicElementType.CARD -> media?.card != null || media?.smallCard != null || media?.miniCard != null
-            DynamicElementType.ORIGIN -> origin != null
+            DynamicElementType.IMAGE -> attachments.any { it.kind == DynamicAttachmentKind.IMAGE }
+            DynamicElementType.VIDEO -> attachments.any { it.kind == DynamicAttachmentKind.VIDEO }
+            DynamicElementType.AUDIO -> attachments.any { it.kind == DynamicAttachmentKind.AUDIO }
+            DynamicElementType.CARD -> attachments.any { it.kind == DynamicAttachmentKind.CARD }
+            DynamicElementType.POLL -> attachments.any { it.kind == DynamicAttachmentKind.POLL }
+            DynamicElementType.TAG -> attachments.any { it.kind == DynamicAttachmentKind.TAG }
+            DynamicElementType.FILE -> attachments.any { it.kind == DynamicAttachmentKind.FILE }
+            DynamicElementType.ORIGIN -> references.isNotEmpty()
         }
     }
 
     private fun Dynamic.hasTextElement(): Boolean {
         return !title.isNullOrBlank() ||
-            !notice.isNullOrBlank() ||
+            labels.any { label -> label.text.isNotBlank() } ||
             !content?.text.isNullOrBlank() ||
             content?.contentNodes.orEmpty().any { node -> node.text.isNotBlank() }
     }
@@ -77,20 +90,44 @@ public object DynamicFilterEvaluator {
     private fun Dynamic.filterableTextFields(): List<String> {
         val fields = mutableListOf<String>()
         title.addTo(fields)
-        notice.addTo(fields)
+        labels.forEach { label -> label.text.addTo(fields) }
         content?.text.addTo(fields)
         content?.contentNodes.orEmpty().forEach { node -> node.text.addTo(fields) }
 
-        media?.video?.title.addTo(fields)
-        media?.video?.description.addTo(fields)
-        media?.card.addCardFieldsTo(fields)
-        media?.smallCard.addCardFieldsTo(fields)
-        media?.miniCard.addCardFieldsTo(fields)
+        attachments.forEach { attachment ->
+            when (attachment) {
+                is DynamicImageAttachment -> attachment.images.forEach { image ->
+                    image.badge.addTo(fields)
+                    image.alt.addTo(fields)
+                    image.image.alt.addTo(fields)
+                }
+                is DynamicVideoAttachment -> {
+                    attachment.title.addTo(fields)
+                    attachment.description.addTo(fields)
+                    attachment.badge.addTo(fields)
+                    attachment.metrics.forEach { metric -> metric.display.addTo(fields) }
+                }
+                is DynamicAudioAttachment -> attachment.title.addTo(fields)
+                is DynamicCardAttachment -> attachment.addCardFieldsTo(fields)
+                is DynamicPollAttachment -> {
+                    attachment.title.addTo(fields)
+                    attachment.options.forEach { option ->
+                        option.text.addTo(fields)
+                        option.displayVotes.addTo(fields)
+                    }
+                }
+                is DynamicTagAttachment -> attachment.text.addTo(fields)
+                is DynamicFileAttachment -> {
+                    attachment.name.addTo(fields)
+                    attachment.mimeType.addTo(fields)
+                }
+                is DynamicUnknownAttachment -> attachment.sourceType.addTo(fields)
+            }
+        }
         return fields
     }
 
-    private fun DynamicMediaCard?.addCardFieldsTo(fields: MutableList<String>) {
-        if (this == null) return
+    private fun DynamicCardAttachment.addCardFieldsTo(fields: MutableList<String>) {
         title.addTo(fields)
         description.addTo(fields)
         badge.addTo(fields)

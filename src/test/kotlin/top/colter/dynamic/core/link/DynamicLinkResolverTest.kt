@@ -95,7 +95,7 @@ class DynamicLinkResolverTest {
                         face = LazyImage("https://example.com/face.png"),
                         createTime = 0,
                         createUser = 0,
-                    ),
+                    ).toSnapshot(),
                     time = 0,
                     link = parsedLink.normalizedUrl,
                 ),
