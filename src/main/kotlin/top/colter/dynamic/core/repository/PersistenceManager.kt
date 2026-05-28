@@ -11,6 +11,7 @@ import top.colter.dynamic.core.table.PublisherCursorTable
 import top.colter.dynamic.core.table.PublisherLiveStatusTable
 import top.colter.dynamic.core.table.PublisherTable
 import top.colter.dynamic.core.table.SubscriberTable
+import top.colter.dynamic.core.table.SubscriptionAtAllTypeTable
 import top.colter.dynamic.core.table.SubscriptionTable
 
 public object PersistenceManager {
@@ -39,6 +40,7 @@ public object PersistenceManager {
                     PublisherLiveStatusTable,
                     SubscriberTable,
                     SubscriptionTable,
+                    SubscriptionAtAllTypeTable,
                     PublisherCursorTable,
                     PlatformDescriptorTable,
                     DynamicFilterRuleTable,

@@ -13,11 +13,13 @@ import top.colter.dynamic.core.data.EntityState
 import top.colter.dynamic.core.data.Publisher
 import top.colter.dynamic.core.data.Subscriber
 import top.colter.dynamic.core.data.Subscription
+import top.colter.dynamic.core.data.SubscriptionAtAllType
 import top.colter.dynamic.core.event.SubscriptionChangedEvent
 import top.colter.dynamic.core.event.SubscriptionChangeType
 import top.colter.dynamic.core.event.broadcast
 import top.colter.dynamic.core.table.PublisherTable
 import top.colter.dynamic.core.table.SubscriberTable
+import top.colter.dynamic.core.table.SubscriptionAtAllTypeTable
 import top.colter.dynamic.core.table.SubscriptionTable
 import top.colter.dynamic.core.tools.nowInstant
 
@@ -33,13 +35,14 @@ public data class PublisherSubscribers(
 
 public object SubscriptionRepository {
     public fun findById(id: Int): Subscription? {
-        return transaction {
+        val subscription = transaction {
             SubscriptionTable
                 .selectAll()
                 .where { SubscriptionTable.id eq id }
                 .firstOrNull()
                 ?.toSubscription()
         }
+        return subscription?.withAtAllTypes()
     }
 
     public fun findSubscriberIdsByPublisherId(publisherId: Int): List<Int> {
@@ -64,7 +67,7 @@ public object SubscriptionRepository {
                 .selectAll()
                 .where { SubscriptionTable.publisherId eq EntityID(publisherId, PublisherTable) }
                 .map { it.toSubscription() }
-        }
+        }.withAtAllTypes()
         if (subscriptions.isEmpty()) return emptyList()
 
         val subscribersById = SubscriberRepository
@@ -87,7 +90,11 @@ public object SubscriptionRepository {
         }
     }
 
-    public fun subscribe(subscriberId: Int, publisherId: Int): Boolean {
+    public fun subscribe(
+        subscriberId: Int,
+        publisherId: Int,
+        atAllTypes: Set<SubscriptionAtAllType> = emptySet(),
+    ): Boolean {
         val subscriber = SubscriberRepository.findById(subscriberId)
         require(subscriber != null) { "subscriberId does not exist: $subscriberId" }
         val publisher = PublisherRepository.findById(publisherId)
@@ -103,19 +110,23 @@ public object SubscriptionRepository {
         if (inserted) {
             val subscription = findBySubscriberAndPublisher(subscriberId, publisherId)
                 ?: error("subscription was inserted but cannot be found: subscriberId=$subscriberId publisherId=$publisherId")
+            if (atAllTypes.isNotEmpty()) {
+                updateAtAllTypes(subscription.id, atAllTypes)
+            }
+            val savedSubscription = findById(subscription.id) ?: subscription
             SubscriptionChangedEvent(
                 changeType = SubscriptionChangeType.SUBSCRIBED,
-                subscription = subscription,
+                subscription = savedSubscription,
                 publisher = publisher,
                 subscriber = subscriber,
-                changedAtEpochSeconds = subscription.createdAtEpochSeconds,
+                changedAtEpochSeconds = savedSubscription.createdAtEpochSeconds,
             ).broadcast()
         }
         return inserted
     }
 
     public fun findBySubscriberAndPublisher(subscriberId: Int, publisherId: Int): Subscription? {
-        return transaction {
+        val subscription = transaction {
             SubscriptionTable
                 .selectAll()
                 .where {
@@ -125,6 +136,15 @@ public object SubscriptionRepository {
                 .firstOrNull()
                 ?.toSubscription()
         }
+        return subscription?.withAtAllTypes()
+    }
+
+    public fun updateAtAllTypes(subscriptionId: Int, atAllTypes: Set<SubscriptionAtAllType>): Subscription {
+        require(findById(subscriptionId) != null) { "subscriptionId does not exist: $subscriptionId" }
+        transaction {
+            replaceAtAllTypesInCurrentTransaction(subscriptionId, atAllTypes)
+        }
+        return findById(subscriptionId) ?: error("subscription disappeared after update: $subscriptionId")
     }
 
     public fun unsubscribe(subscriberId: Int, publisherId: Int): Boolean {
@@ -133,6 +153,9 @@ public object SubscriptionRepository {
         val publisher = PublisherRepository.findById(subscription.publisherId)
         DynamicFilterRuleRepository.clearBySubscriptionId(subscription.id)
         val removed = transaction {
+            SubscriptionAtAllTypeTable.deleteWhere {
+                SubscriptionAtAllTypeTable.subscriptionId eq EntityID(subscription.id, SubscriptionTable)
+            }
             SubscriptionTable.deleteWhere {
                 SubscriptionTable.id eq subscription.id
             } > 0
@@ -227,6 +250,53 @@ public object SubscriptionRepository {
     public fun findAll(): List<Subscription> {
         return transaction {
             SubscriptionTable.selectAll().map { it.toSubscription() }
+        }.withAtAllTypes()
+    }
+
+    public fun findAtAllTypesBySubscriptionIds(
+        subscriptionIds: Iterable<Int>,
+    ): Map<Int, Set<SubscriptionAtAllType>> {
+        val ids = subscriptionIds.distinct()
+        if (ids.isEmpty()) return emptyMap()
+
+        return transaction {
+            SubscriptionAtAllTypeTable
+                .selectAll()
+                .where {
+                    SubscriptionAtAllTypeTable.subscriptionId inList ids.map { EntityID(it, SubscriptionTable) }
+                }
+                .groupBy(
+                    keySelector = { row -> row[SubscriptionAtAllTypeTable.subscriptionId].value },
+                    valueTransform = { row -> row[SubscriptionAtAllTypeTable.atAllType] },
+                )
+                .mapValues { (_, values) -> values.toSet() }
+        }
+    }
+
+    private fun Subscription.withAtAllTypes(): Subscription {
+        return copy(atAllTypes = findAtAllTypesBySubscriptionIds(listOf(id))[id].orEmpty())
+    }
+
+    private fun List<Subscription>.withAtAllTypes(): List<Subscription> {
+        if (isEmpty()) return this
+        val typesBySubscriptionId = findAtAllTypesBySubscriptionIds(map { it.id })
+        return map { subscription ->
+            subscription.copy(atAllTypes = typesBySubscriptionId[subscription.id].orEmpty())
+        }
+    }
+
+    private fun replaceAtAllTypesInCurrentTransaction(
+        subscriptionId: Int,
+        atAllTypes: Set<SubscriptionAtAllType>,
+    ) {
+        SubscriptionAtAllTypeTable.deleteWhere {
+            SubscriptionAtAllTypeTable.subscriptionId eq EntityID(subscriptionId, SubscriptionTable)
+        }
+        atAllTypes.sortedBy { it.name }.forEach { atAllType ->
+            SubscriptionAtAllTypeTable.insertIgnore {
+                it[SubscriptionAtAllTypeTable.subscriptionId] = EntityID(subscriptionId, SubscriptionTable)
+                it[SubscriptionAtAllTypeTable.atAllType] = atAllType
+            }
         }
     }
 }

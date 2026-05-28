@@ -5,6 +5,7 @@ import top.colter.dynamic.core.data.LazyImage
 import top.colter.dynamic.core.data.Publisher
 import top.colter.dynamic.core.data.PublisherType
 import top.colter.dynamic.core.data.SubscriberType
+import top.colter.dynamic.core.data.SubscriptionAtAllType
 import top.colter.dynamic.core.event.EventManger
 import top.colter.dynamic.core.event.Listener
 import top.colter.dynamic.core.event.SubscriptionChangedEvent
@@ -69,6 +70,41 @@ class SubscriptionRepositoryTest {
         assertFailsWith<IllegalArgumentException> {
             SubscriptionRepository.subscribe(subscriberId = 404, publisherId = 1)
         }
+    }
+
+    @Test
+    fun shouldStoreAndClearSubscriptionAtAllTypes() {
+        initDb("dynamic-bot-core-subscription-at-all-db")
+        seedPublisher(id = 1, platformId = "bilibili", externalId = "10001")
+        val subscriber = SubscriberRepository.upsert(
+            platformId = "onebot",
+            targetId = "group-1",
+            name = "group-1",
+            type = SubscriberType.GROUP,
+        ).value
+
+        assertTrue(
+            SubscriptionRepository.subscribe(
+                subscriberId = subscriber.id,
+                publisherId = 1,
+                atAllTypes = setOf(SubscriptionAtAllType.DYNAMIC),
+            )
+        )
+        val created = SubscriptionRepository.findBySubscriberAndPublisher(subscriber.id, 1)!!
+        assertEquals(setOf(SubscriptionAtAllType.DYNAMIC), created.atAllTypes)
+
+        val updated = SubscriptionRepository.updateAtAllTypes(
+            created.id,
+            setOf(SubscriptionAtAllType.LIVE, SubscriptionAtAllType.VIDEO),
+        )
+        assertEquals(setOf(SubscriptionAtAllType.LIVE, SubscriptionAtAllType.VIDEO), updated.atAllTypes)
+        assertEquals(
+            setOf(SubscriptionAtAllType.LIVE, SubscriptionAtAllType.VIDEO),
+            SubscriptionRepository.findAll().single().atAllTypes,
+        )
+
+        val cleared = SubscriptionRepository.updateAtAllTypes(created.id, emptySet())
+        assertTrue(cleared.atAllTypes.isEmpty())
     }
 
     @Test
