@@ -40,7 +40,6 @@ public enum class ConfigFieldType {
     BOOLEAN,
     SELECT,
     SECRET,
-    TEMPLATE_MAP,
     COMMAND_PERMISSIONS,
 }
 

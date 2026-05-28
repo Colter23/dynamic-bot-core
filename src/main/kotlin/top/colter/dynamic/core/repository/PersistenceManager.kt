@@ -12,7 +12,6 @@ import top.colter.dynamic.core.table.PublisherLiveStatusTable
 import top.colter.dynamic.core.table.PublisherTable
 import top.colter.dynamic.core.table.SubscriberTable
 import top.colter.dynamic.core.table.SubscriptionTable
-import top.colter.dynamic.core.table.TemplateRuleTable
 
 public object PersistenceManager {
     private const val DEFAULT_DB_PATH: String = "data/dynamic.db"
@@ -42,7 +41,6 @@ public object PersistenceManager {
                     SubscriptionTable,
                     PublisherCursorTable,
                     PlatformDescriptorTable,
-                    TemplateRuleTable,
                     DynamicFilterRuleTable,
                     MessageDeliveryTable,
                 )

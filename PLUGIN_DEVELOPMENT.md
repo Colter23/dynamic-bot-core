@@ -22,7 +22,7 @@ Required fields:
 - `capabilities`: one or more values from `DYNAMIC_SOURCE`, `MESSAGE_SINK`, `COMMAND_CONTRIBUTOR`.
 
 Optional fields:
-- `apiVersion`: plugin API version, defaults to `2.0.0`.
+- `apiVersion`: plugin API version, defaults to `2.3.0`.
 - `description`
 - `author`
 
@@ -34,7 +34,7 @@ version: 0.0.1
 mainClass: top.colter.dynamic.onebot.OneBotGatewayPlugin
 capabilities:
   - MESSAGE_SINK
-apiVersion: 2.1.0
+apiVersion: 2.3.0
 ```
 
 Version policy:

@@ -5,14 +5,14 @@ plugins {
 }
 
 group = "top.colter.dynamic"
-version = "0.0.4"
+version = "0.0.5"
 
 publishing {
     publications {
         create<MavenPublication>("maven") {
             groupId = "top.colter.dynamic"
             artifactId = "dynamic-bot-core"
-            version = "0.0.4"
+            version = "0.0.5"
 
             from(components["kotlin"])
         }
