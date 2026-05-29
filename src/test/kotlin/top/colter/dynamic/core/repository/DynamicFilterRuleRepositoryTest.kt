@@ -84,7 +84,7 @@ class DynamicFilterRuleRepositoryTest {
             FilterCondition.TextContains("spoiler"),
         )
 
-        assertTrue(SubscriptionRepository.unsubscribe(subscription.subscriberId, subscription.publisherId))
+        assertTrue(SubscriptionRepository.unsubscribe(subscription.subscriberId, subscription.publisherId).changed)
         assertTrue(DynamicFilterRuleRepository.findBySubscriptionId(subscriptionId).isEmpty())
     }
 
@@ -94,7 +94,7 @@ class DynamicFilterRuleRepositoryTest {
             address = testTargetAddress(kind = TargetKind.GROUP, externalId = "100"),
             name = "group",
         ).value
-        assertTrue(SubscriptionRepository.subscribe(subscriber.id, 1))
+        assertTrue(SubscriptionRepository.subscribe(subscriber.id, 1).changed)
         return SubscriptionRepository.findBySubscriberAndPublisher(subscriber.id, 1)!!.id
     }
 }

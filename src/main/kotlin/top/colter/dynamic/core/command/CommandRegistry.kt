@@ -4,7 +4,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
 import top.colter.dynamic.core.data.CommandRole
 
-public object CommandRegistry {
+public class CommandRegistry {
     private data class RegisteredCommand(
         val handler: CommandHandler,
         val spec: CommandSpec,
@@ -20,6 +20,9 @@ public object CommandRegistry {
         validateOwner(ownerPluginId)
         validateSpec(spec)
         val newPaths = normalizedPaths(spec)
+        require(newPaths.distinct().size == newPaths.size) {
+            "命令 path 与 alias 不能重复：${spec.path.joinToString(" ")}"
+        }
 
         synchronized(this) {
             registrations.forEach { existing ->
@@ -27,7 +30,7 @@ public object CommandRegistry {
                     normalizedPaths(existing.spec).any { it == candidate }
                 }
                 require(duplicatedPath == null) {
-                    "Duplicated command path: ${duplicatedPath?.joinToString(" ")}"
+                    "命令路径已注册：${duplicatedPath?.joinToString(" ")}"
                 }
             }
             registrations += RegisteredCommand(
@@ -88,20 +91,15 @@ public object CommandRegistry {
             .sortedBy { normalizePath(it.path).joinToString(" ") }
     }
 
-    public fun clear() {
-        registrations.clear()
-        sequence.set(0)
-    }
-
     private fun validateOwner(ownerPluginId: String) {
-        require(ownerPluginId.isNotBlank()) { "Command ownerPluginId cannot be blank" }
+        require(ownerPluginId.isNotBlank()) { "命令 ownerPluginId 不能为空" }
     }
 
     private fun validateSpec(spec: CommandSpec) {
-        require(spec.path.isNotEmpty()) { "Command path cannot be empty" }
-        require(spec.path.all { it.isNotBlank() }) { "Command path cannot contain blank segments" }
+        require(spec.path.isNotEmpty()) { "命令 path 不能为空" }
+        require(spec.path.all { it.isNotBlank() }) { "命令 path 不能包含空片段" }
         require(spec.aliases.all { alias -> alias.isNotEmpty() && alias.all { it.isNotBlank() } }) {
-            "Command aliases cannot contain blank segments"
+            "命令 alias 不能包含空片段"
         }
     }
 

@@ -17,14 +17,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 import top.colter.dynamic.core.command.CommandRegistry
 import top.colter.dynamic.core.config.ConfigService
 import top.colter.dynamic.core.config.ConfigurablePlugin
-import top.colter.dynamic.core.config.DefaultConfigService
+import top.colter.dynamic.core.config.YamlConfigService
 import top.colter.dynamic.core.event.CommandResultEvent
 import top.colter.dynamic.core.event.EventBus
 import top.colter.dynamic.core.event.Listener
 import top.colter.dynamic.core.event.ListenerToken
 import top.colter.dynamic.core.event.MessageEvent
 import top.colter.dynamic.core.event.SubscriptionChangedEvent
-import top.colter.dynamic.core.event.register
 import top.colter.dynamic.core.link.DynamicLinkResolver
 import top.colter.dynamic.core.task.TaskScheduler
 import top.colter.dynamic.core.tools.loggerFor
@@ -37,8 +36,9 @@ private val logger = loggerFor<PluginManager>()
 public class PluginManager(
     pluginDirPath: String = "plugins",
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
-    private val eventBus: EventBus = EventBus.global,
-    private val configService: ConfigService = DefaultConfigService,
+    private val eventBus: EventBus = EventBus(),
+    private val configService: ConfigService = YamlConfigService(),
+    private val commandRegistry: CommandRegistry = CommandRegistry(),
     private val sinkMaxConcurrency: Int = 4,
     private val shutdownDrainTimeoutMs: Long = 5000,
 ) {
@@ -116,12 +116,13 @@ public class PluginManager(
                 runtime.error = null
                 logger.info { "Plugin started: pluginId=$pluginId" }
             }.onFailure { e ->
-                CommandRegistry.unregisterByOwner(pluginId)
+                commandRegistry.unregisterByOwner(pluginId)
                 drainDispatchJobs(pluginId)
                 runCatching { runBlocking { runtime.instance.onStop() } }
                     .onFailure { stopError ->
                         logger.warn(stopError) { "Plugin rollback stop failed: pluginId=$pluginId" }
                     }
+                shutdownTaskScheduler(runtime)
                 runtime.state = PluginState.FAILED
                 runtime.error = e
                 logger.error(e) { "Plugin start failed: pluginId=$pluginId" }
@@ -154,8 +155,9 @@ public class PluginManager(
                     runtime.error = it
                     logger.warn(it) { "Plugin unload hook failed: pluginId=$pluginId" }
                 }
-            CommandRegistry.unregisterByOwner(pluginId)
+            commandRegistry.unregisterByOwner(pluginId)
             drainDispatchJobs(pluginId)
+            shutdownTaskScheduler(runtime)
             runtime.scope.cancel("Plugin unloaded: $pluginId")
             runCatching { (runtime.classLoader as? URLClassLoader)?.close() }
                 .onFailure { logger.warn(it) { "Failed to close plugin classloader: pluginId=$pluginId" } }
@@ -309,7 +311,7 @@ public class PluginManager(
             isShuttingDown = true
         }
         stopAllPlugins()
-        subscriptionChangedListenerToken?.let { eventBus.removeListener(it) }
+        subscriptionChangedListenerToken?.let { eventBus.unsubscribe(it) }
         subscriptionChangedListenerToken = null
         drainAllDispatchJobs()
         scope.cancel("Plugin manager shutdown")
@@ -421,23 +423,33 @@ public class PluginManager(
 
     private fun stopPlugin(runtime: PluginRuntime) {
         val pluginId = runtime.descriptor.id
-        CommandRegistry.unregisterByOwner(pluginId)
+        commandRegistry.unregisterByOwner(pluginId)
 
         if (runtime.state == PluginState.ACTIVE) {
             runtime.state = PluginState.LOADED
             drainDispatchJobs(pluginId)
-            runCatching {
+            val stopped = runCatching {
                 runBlocking { runtime.instance.onStop() }
                 runtime.error = null
                 logger.info { "Plugin stopped: pluginId=$pluginId" }
-            }.onFailure { e ->
+            }
+            shutdownTaskScheduler(runtime)
+            stopped.onFailure { e ->
                 runtime.state = PluginState.FAILED
                 runtime.error = e
                 logger.error(e) { "Plugin stop failed: pluginId=$pluginId" }
             }
         } else {
             drainDispatchJobs(pluginId)
+            shutdownTaskScheduler(runtime)
         }
+    }
+
+    private fun shutdownTaskScheduler(runtime: PluginRuntime) {
+        runCatching { runBlocking { runtime.taskScheduler.shutdown() } }
+            .onFailure {
+                logger.warn(it) { "Plugin task scheduler shutdown failed: pluginId=${runtime.descriptor.id}" }
+            }
     }
 
     private fun ensureSubscriptionListenerRegistered() {
@@ -446,7 +458,7 @@ public class PluginManager(
             override suspend fun onMessage(event: SubscriptionChangedEvent) {
                 dispatchSubscriptionChangedToSources(event)
             }
-        }.register(eventBus)
+        }.let { eventBus.subscribe(it) }
     }
 
     private fun validateDescriptor(descriptor: PluginDescriptor) {
@@ -491,7 +503,7 @@ public class PluginManager(
         if (PluginCapability.COMMAND_CONTRIBUTOR !in runtime.capabilities) return
         val contributor = runtime.instance as? CommandContributor ?: return
         contributor.commandHandlers().forEach { handler ->
-            CommandRegistry.register(handler, runtime.descriptor.id)
+            commandRegistry.register(handler, runtime.descriptor.id)
         }
     }
 

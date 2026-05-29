@@ -13,7 +13,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class EventManagerTest {
+class EventBusTest {
 
     class TestEvent(val value: String) : Event
 
@@ -30,12 +30,12 @@ class EventManagerTest {
             }
         }
 
-        val token = listener.register<TestEvent>(eventBus)
-        TestEvent("ok").broadcast(eventBus)
+        val token = eventBus.subscribe(listener)
+        eventBus.broadcast(TestEvent("ok"))
         assertEquals("ok", received.await())
 
-        assertTrue(eventBus.removeListener(token))
-        assertFalse(eventBus.removeListener(token))
+        assertTrue(eventBus.unsubscribe(token))
+        assertFalse(eventBus.unsubscribe(token))
 
         scope.cancel()
         eventBus.shutdown()
@@ -55,12 +55,12 @@ class EventManagerTest {
                         count.incrementAndGet()
                     }
                 }
-                listener.register<TestEvent>(eventBus)
+                eventBus.subscribe(listener)
             }
         }
         jobs.forEach { it.join() }
 
-        TestEvent("batch").broadcast(eventBus)
+        eventBus.broadcast(TestEvent("batch"))
         delay(200)
 
         assertTrue(count.get() >= 20)

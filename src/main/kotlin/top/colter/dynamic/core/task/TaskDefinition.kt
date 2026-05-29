@@ -10,8 +10,13 @@ public data class TaskDefinition(
     public val retryBackoff: Duration = 5.seconds,
 ) {
     init {
-        require(id.isNotBlank()) { "Task id must not be blank." }
+        require(id.isNotBlank()) { "任务 id 不能为空" }
+        require(TASK_ID_REGEX.matches(id)) { "任务 id 包含非法字符：$id" }
         retryBackoff.requirePositiveMillis("retryBackoff")
+    }
+
+    private companion object {
+        private val TASK_ID_REGEX: Regex = Regex("^[a-zA-Z0-9._-]+$")
     }
 }
 
@@ -33,5 +38,5 @@ public data class TaskSnapshot(
 )
 
 internal fun Duration.requirePositiveMillis(name: String) {
-    require(inWholeMilliseconds > 0) { "$name must be greater than 0 milliseconds." }
+    require(inWholeMilliseconds > 0) { "$name 必须大于 0 毫秒" }
 }

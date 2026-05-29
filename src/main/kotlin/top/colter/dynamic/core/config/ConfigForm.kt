@@ -40,7 +40,7 @@ public enum class ConfigFieldType {
     BOOLEAN,
     SELECT,
     SECRET,
-    COMMAND_PERMISSIONS,
+    JSON,
 }
 
 @Serializable
@@ -48,7 +48,7 @@ public data class ConfigApplyResult(
     val changed: Boolean,
     val restartRequired: Boolean = false,
     val restartTargets: List<String> = emptyList(),
-    val message: String = if (changed) "config saved" else "config unchanged",
+    val message: String = if (changed) "配置已保存" else "配置未变化",
 )
 
 public interface ConfigurablePlugin<T : Any> {

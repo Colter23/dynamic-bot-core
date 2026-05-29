@@ -19,7 +19,6 @@ import top.colter.dynamic.core.data.TargetKind
 import top.colter.dynamic.core.event.EventBus
 import top.colter.dynamic.core.event.SubscriptionChangedEvent
 import top.colter.dynamic.core.event.SubscriptionChangeType
-import top.colter.dynamic.core.event.broadcast
 import top.colter.dynamic.core.testPublisher
 import top.colter.dynamic.core.testTargetAddress
 
@@ -48,13 +47,13 @@ class PluginManagerSubscriptionEventTest {
         manager.startPlugin("active-source")
 
         val event = demoEvent()
-        event.broadcast(eventBus)
+        eventBus.broadcast(event)
 
         assertEquals(event, withTimeout(3_000) { activeSource.events.receive() })
         assertEquals(null, withTimeoutOrNull(300) { loadedSource.events.receive() })
 
         manager.shutdown()
-        event.broadcast(eventBus)
+        eventBus.broadcast(event)
 
         assertEquals(null, withTimeoutOrNull(300) { activeSource.events.receive() })
         scope.cancel()

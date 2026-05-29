@@ -1,17 +1,17 @@
 package top.colter.dynamic.core.event
 
+import io.github.oshai.kotlinlogging.KLogger
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import io.github.oshai.kotlinlogging.KLogger
 import top.colter.dynamic.core.tools.loggerFor
-import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.CopyOnWriteArrayList
-import kotlin.coroutines.CoroutineContext
 
 @PublishedApi
 internal val eventBusLogger: KLogger = loggerFor<EventBus>()
@@ -28,21 +28,21 @@ public class EventBus(
     internal val eventMap: MutableMap<String, CopyOnWriteArrayList<ListenerEntry>> = ConcurrentHashMap()
     private val scopeLock: Any = Any()
     private var parentContext: CoroutineContext = parentContext
+
     @PublishedApi
     internal var eventScope: CoroutineScope = createScope(parentContext)
 
-    public companion object {
-        public val global: EventBus = EventBus()
-    }
-
-    public inline fun <reified E : Event> addListener(listener: Listener<Event>): ListenerToken {
+    @Suppress("UNCHECKED_CAST")
+    public inline fun <reified E : Event> subscribe(listener: Listener<E>): ListenerToken {
         val eventName = eventKey<E>()
         val token = ListenerToken(UUID.randomUUID().toString(), eventName)
-        eventMap.computeIfAbsent(eventName) { CopyOnWriteArrayList() }.add(ListenerEntry(token, listener))
+        eventMap
+            .computeIfAbsent(eventName) { CopyOnWriteArrayList() }
+            .add(ListenerEntry(token, listener as Listener<Event>))
         return token
     }
 
-    public fun removeListener(token: ListenerToken): Boolean {
+    public fun unsubscribe(token: ListenerToken): Boolean {
         val listeners = eventMap[token.eventName] ?: return false
         val removed = listeners.removeIf { it.token == token }
         if (listeners.isEmpty()) {
@@ -54,14 +54,14 @@ public class EventBus(
     public fun configureScope(scope: CoroutineScope) {
         synchronized(scopeLock) {
             parentContext = scope.coroutineContext
-            eventScope.cancel("Event scope replaced")
+            eventScope.cancel("事件总线 scope 已替换")
             eventScope = createScope(parentContext)
         }
     }
 
     public fun shutdown() {
         synchronized(scopeLock) {
-            eventScope.cancel("Event bus shutdown")
+            eventScope.cancel("事件总线已关闭")
             eventMap.clear()
             parentContext = Dispatchers.Default
             eventScope = createScope(parentContext)
@@ -75,7 +75,7 @@ public class EventBus(
                 runCatching { entry.listener.onMessage(event) }
                     .onFailure {
                         eventBusLogger.error(it) {
-                            "Event dispatch failed: event=$eventName listener=${entry.token.id}"
+                            "事件分发失败：event=$eventName，listener=${entry.token.id}"
                         }
                     }
             }
@@ -105,17 +105,4 @@ public data class ListenerToken(
 
 public interface Listener<in E : Event> {
     public suspend fun onMessage(event: E)
-}
-
-@Suppress("UNCHECKED_CAST")
-public inline fun <reified E : Event> Listener<E>.register(
-    eventBus: EventBus = EventBus.global,
-): ListenerToken {
-    return eventBus.addListener<E>(this as Listener<Event>)
-}
-
-public inline fun <reified E : Event> E.broadcast(
-    eventBus: EventBus = EventBus.global,
-) {
-    eventBus.broadcast<E>(this)
 }

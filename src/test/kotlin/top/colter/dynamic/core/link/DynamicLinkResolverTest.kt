@@ -21,7 +21,7 @@ class DynamicLinkResolverTest {
         val parsed = resolver.parseDynamicLink("https://example.com/dynamic/1")
 
         requireNotNull(parsed)
-        assertEquals("example", parsed.platformId)
+        assertEquals(PlatformId.of("example"), parsed.platformId)
         assertEquals("1", parsed.updateId)
 
         val resolution = resolver.resolveDynamicLink(parsed)
@@ -52,7 +52,7 @@ class DynamicLinkResolverTest {
 
         override suspend fun parseDynamicLink(inputUrl: String): ParsedDynamicLink? {
             return ParsedDynamicLink(
-                platformId = platformId.value,
+                platformId = platformId,
                 updateId = inputUrl.substringAfterLast("/"),
                 normalizedUrl = inputUrl,
             )

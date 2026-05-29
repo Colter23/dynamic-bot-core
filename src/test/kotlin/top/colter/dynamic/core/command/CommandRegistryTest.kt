@@ -1,23 +1,19 @@
 package top.colter.dynamic.core.command
 
 import top.colter.dynamic.core.data.CommandRole
-import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 class CommandRegistryTest {
 
-    @AfterTest
-    fun cleanup() {
-        CommandRegistry.clear()
-    }
-
     @Test
     fun `match should prefer longest path`() {
-        CommandRegistry.register(FakeCommandHandler(CommandSpec(path = listOf("subscribe"))), "main")
-        CommandRegistry.register(
+        val registry = CommandRegistry()
+        registry.register(FakeCommandHandler(CommandSpec(path = listOf("subscribe"))), "main")
+        registry.register(
             FakeCommandHandler(
                 CommandSpec(
                     path = listOf("subscribe", "check"),
@@ -26,7 +22,7 @@ class CommandRegistryTest {
             "main",
         )
 
-        val match = CommandRegistry.match(listOf("subscribe", "check", "bilibili", "123"))
+        val match = registry.match(listOf("subscribe", "check", "bilibili", "123"))
 
         assertNotNull(match)
         assertEquals(listOf("subscribe", "check"), match.matchedPath)
@@ -35,7 +31,8 @@ class CommandRegistryTest {
 
     @Test
     fun `visibleCommandsFor should filter admin commands`() {
-        CommandRegistry.register(
+        val registry = CommandRegistry()
+        registry.register(
             FakeCommandHandler(
                 CommandSpec(
                     path = listOf("help"),
@@ -43,7 +40,7 @@ class CommandRegistryTest {
             ),
             "main",
         )
-        CommandRegistry.register(
+        registry.register(
             FakeCommandHandler(
                 CommandSpec(
                     path = listOf("status"),
@@ -53,8 +50,8 @@ class CommandRegistryTest {
             "main",
         )
 
-        val userCommands = CommandRegistry.visibleCommandsFor(CommandRole.USER).map { it.path.joinToString(" ") }
-        val adminCommands = CommandRegistry.visibleCommandsFor(CommandRole.ADMIN).map { it.path.joinToString(" ") }
+        val userCommands = registry.visibleCommandsFor(CommandRole.USER).map { it.path.joinToString(" ") }
+        val adminCommands = registry.visibleCommandsFor(CommandRole.ADMIN).map { it.path.joinToString(" ") }
 
         assertEquals(listOf("help"), userCommands)
         assertEquals(listOf("help", "status"), adminCommands)
@@ -62,21 +59,39 @@ class CommandRegistryTest {
 
     @Test
     fun `unregisterByOwner should remove contributed commands`() {
-        CommandRegistry.register(FakeCommandHandler(CommandSpec(path = listOf("help"))), "main")
-        CommandRegistry.register(FakeCommandHandler(CommandSpec(path = listOf("sync"))), "plugin-a")
+        val registry = CommandRegistry()
+        registry.register(FakeCommandHandler(CommandSpec(path = listOf("help"))), "main")
+        registry.register(FakeCommandHandler(CommandSpec(path = listOf("sync"))), "plugin-a")
 
-        val removed = CommandRegistry.unregisterByOwner("plugin-a")
+        val removed = registry.unregisterByOwner("plugin-a")
 
         assertEquals(1, removed)
-        assertNull(CommandRegistry.match(listOf("sync")))
-        assertNotNull(CommandRegistry.match(listOf("help")))
+        assertNull(registry.match(listOf("sync")))
+        assertNotNull(registry.match(listOf("help")))
+    }
+
+    @Test
+    fun `register should reject duplicate aliases inside one spec`() {
+        val registry = CommandRegistry()
+
+        assertFailsWith<IllegalArgumentException> {
+            registry.register(
+                FakeCommandHandler(
+                    CommandSpec(
+                        path = listOf("help"),
+                        aliases = listOf(listOf("HELP")),
+                    )
+                ),
+                "main",
+            )
+        }
     }
 
     private class FakeCommandHandler(
         override val spec: CommandSpec,
     ) : CommandHandler {
         override suspend fun handle(invocation: CommandInvocation): CommandExecutionResult {
-            return CommandExecutionResult(CommandExecutionStatus.SUCCESS, "ok")
+            return CommandExecutionResult.success("ok")
         }
     }
 }

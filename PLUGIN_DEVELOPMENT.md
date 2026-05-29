@@ -99,41 +99,44 @@ The main application owns command configuration:
 - permission rules
 - command registry and dispatch
 
-Command handlers receive `CommandInvocation`, which contains matched path, arguments, sender id, target address, and resolved role. A handler should declare its minimum role in `CommandSpec.requiredRole`.
+命令处理器接收 `CommandInvocation`，其中包含匹配路径、参数、发送者 ID、目标地址和已解析角色。处理器应在 `CommandSpec.requiredRole` 声明最低角色。
 
-Permission rules are configured in the main config, for example:
+权限规则在主配置中声明，例如：
 ```yaml
 command:
   prefix: /db
   permissions:
-    - platform: onebot
-      chatType: GROUP
-      chatId: "100123"
+    - platformId: onebot
+      targetKind: GROUP
+      targetId: "100123"
+      scopeId: "*"
+      threadId: "*"
+      accountId: "*"
       senderId: "123456"
       role: ADMIN
 ```
 
-`platform`, `chatId`, and `senderId` support `*` as a wildcard. `chatType` may be omitted to match all target kinds.
+`platformId`、`targetId`、`scopeId`、`threadId`、`accountId` 和 `senderId` 支持 `*` 通配；`targetKind` 可省略以匹配所有目标类型。
 
 ## 6. Threading And Event Model
-- `EventBus` is injectable. `EventBus.global` exists only as a default convenience.
-- Event delivery is asynchronous.
-- Message sink handlers run with bounded concurrency.
-- Sinks start before sources so outputs are ready before source polling begins.
-- Sources stop before sinks during shutdown.
-- Before stop/unload completes, the manager removes the plugin from active dispatch and waits for in-flight callbacks up to the configured drain timeout.
+- `EventBus` 必须显式注入，不提供全局默认总线。
+- 事件分发是异步的。
+- 消息后端处理器使用有界并发。
+- 后端先于来源插件启动，确保来源轮询开始前输出端已经就绪。
+- 关闭时来源插件先于后端停止。
+- stop/unload 完成前，管理器会先将插件移出 active 集合，并在配置的 drain 超时时间内等待未完成回调。
 
-Plugins should avoid long blocking calls on default dispatchers; use their context scheduler or dedicated IO dispatching where needed.
+插件应避免在默认调度器上执行长时间阻塞调用；需要定时任务时使用 `PluginContext.taskScheduler`。
 
 ## 7. Core Config Service
-Core provides YAML config service for plugins:
-- config path: `config/<pluginId>.yml`
-- first `loadOrCreate` will auto-generate file using defaults
-- plugin ID supports `[a-zA-Z0-9._-]` only
+core 为插件提供 YAML 配置服务：
+- 配置路径：`config/<pluginId>.yml`
+- 首次 `loadOrCreate` 会按默认值自动生成文件
+- 插件 ID 仅支持 `[a-zA-Z0-9._-]`
 
-Use the `ConfigService` from `PluginContext`:
+请使用 `PluginContext` 提供的 `ConfigService`：
 - `context.configService.loadOrCreate<T>(pluginId) { DefaultConfig() }`
-- `context.configService.save(pluginId, configObj, ConfigClass::class)`
+- `context.configService.save(pluginId, configObj)`
 - `context.configService.reload(pluginId, ConfigClass::class)`
 - `context.configService.exists(pluginId)`
 

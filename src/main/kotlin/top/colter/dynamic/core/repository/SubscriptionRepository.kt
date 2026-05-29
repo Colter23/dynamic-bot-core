@@ -17,7 +17,6 @@ import top.colter.dynamic.core.data.Subscription
 import top.colter.dynamic.core.data.SubscriptionPolicy
 import top.colter.dynamic.core.event.SubscriptionChangedEvent
 import top.colter.dynamic.core.event.SubscriptionChangeType
-import top.colter.dynamic.core.event.broadcast
 import top.colter.dynamic.core.table.PublisherTable
 import top.colter.dynamic.core.table.SubscriberTable
 import top.colter.dynamic.core.table.SubscriptionTable
@@ -31,6 +30,11 @@ public data class SubscriptionSubscriber(
 public data class PublisherSubscribers(
     val publisher: Publisher,
     val subscribers: List<Subscriber>,
+)
+
+public data class SubscriptionMutationResult(
+    val changed: Boolean,
+    val event: SubscriptionChangedEvent? = null,
 )
 
 public object SubscriptionRepository {
@@ -93,7 +97,7 @@ public object SubscriptionRepository {
         subscriberId: Int,
         publisherId: Int,
         policy: SubscriptionPolicy = SubscriptionPolicy.default(),
-    ): Boolean {
+    ): SubscriptionMutationResult {
         val subscriber = SubscriberRepository.findById(subscriberId)
         require(subscriber != null) { "subscriberId does not exist: $subscriberId" }
         val publisher = PublisherRepository.findById(publisherId)
@@ -114,15 +118,16 @@ public object SubscriptionRepository {
         if (inserted) {
             val subscription = findBySubscriberAndPublisher(subscriberId, publisherId)
                 ?: error("subscription was inserted but cannot be found: subscriberId=$subscriberId publisherId=$publisherId")
-            SubscriptionChangedEvent(
+            val event = SubscriptionChangedEvent(
                 changeType = SubscriptionChangeType.SUBSCRIBED,
                 subscription = subscription,
                 publisher = publisher,
                 subscriber = subscriber,
                 changedAtEpochSeconds = subscription.createdAtEpochSeconds,
-            ).broadcast()
+            )
+            return SubscriptionMutationResult(changed = true, event = event)
         }
-        return inserted
+        return SubscriptionMutationResult(changed = false)
     }
 
     public fun findBySubscriberAndPublisher(subscriberId: Int, publisherId: Int): Subscription? {
@@ -149,8 +154,9 @@ public object SubscriptionRepository {
         return findById(subscriptionId) ?: error("subscription disappeared after update: $subscriptionId")
     }
 
-    public fun unsubscribe(subscriberId: Int, publisherId: Int): Boolean {
-        val subscription = findBySubscriberAndPublisher(subscriberId, publisherId) ?: return false
+    public fun unsubscribe(subscriberId: Int, publisherId: Int): SubscriptionMutationResult {
+        val subscription = findBySubscriberAndPublisher(subscriberId, publisherId)
+            ?: return SubscriptionMutationResult(changed = false)
         val subscriber = SubscriberRepository.findById(subscription.subscriberId)
         val publisher = PublisherRepository.findById(subscription.publisherId)
         DynamicFilterRuleRepository.clearBySubscriptionId(subscription.id)
@@ -158,15 +164,16 @@ public object SubscriptionRepository {
             SubscriptionTable.deleteWhere { SubscriptionTable.id eq subscription.id } > 0
         }
         if (removed && subscriber != null && publisher != null) {
-            SubscriptionChangedEvent(
+            val event = SubscriptionChangedEvent(
                 changeType = SubscriptionChangeType.UNSUBSCRIBED,
                 subscription = subscription,
                 publisher = publisher,
                 subscriber = subscriber,
                 changedAtEpochSeconds = nowInstant().epochSeconds,
-            ).broadcast()
+            )
+            return SubscriptionMutationResult(changed = true, event = event)
         }
-        return removed
+        return SubscriptionMutationResult(changed = removed)
     }
 
     public fun countByPublisherId(publisherId: Int): Long {

@@ -21,7 +21,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import top.colter.dynamic.core.command.CommandExecutionResult
-import top.colter.dynamic.core.command.CommandExecutionStatus
 import top.colter.dynamic.core.command.CommandHandler
 import top.colter.dynamic.core.command.CommandInvocation
 import top.colter.dynamic.core.command.CommandRegistry
@@ -40,7 +39,6 @@ class PluginManagerLifecycleTest {
 
     @AfterTest
     fun cleanup() {
-        CommandRegistry.clear()
         LifecycleRecordingPlugin.reset()
     }
 
@@ -141,9 +139,13 @@ class PluginManagerLifecycleTest {
 
     @Test
     fun commandRegistrationFailureShouldRollbackPluginCommandsAndStopPlugin() {
-        val manager = PluginManager(pluginDirPath = createTempDirectory("plugin-manager-command").toString())
+        val commandRegistry = CommandRegistry()
+        val manager = PluginManager(
+            pluginDirPath = createTempDirectory("plugin-manager-command").toString(),
+            commandRegistry = commandRegistry,
+        )
         val existingHandler = TestCommandHandler("existing")
-        CommandRegistry.register(existingHandler, "existing-owner")
+        commandRegistry.register(existingHandler, "existing-owner")
         val plugin = RollbackCommandPlugin()
         manager.registerPluginForTest(descriptor("rollback", plugin), plugin)
 
@@ -153,8 +155,8 @@ class PluginManagerLifecycleTest {
         assertEquals(PluginState.FAILED, info.state)
         assertEquals(1, plugin.startCalls)
         assertEquals(1, plugin.stopCalls)
-        assertEquals(null, CommandRegistry.match(listOf("unique")))
-        assertNotNull(CommandRegistry.match(listOf("existing")))
+        assertEquals(null, commandRegistry.match(listOf("unique")))
+        assertNotNull(commandRegistry.match(listOf("existing")))
     }
 
     @Test
@@ -223,7 +225,7 @@ class PluginManagerLifecycleTest {
 
     private fun demoMessageEvent(): MessageEvent {
         return MessageEvent(
-            source = "test",
+            sourcePlugin = "test",
             message = Message(
                 id = "message-1",
                 time = 1,
@@ -258,7 +260,7 @@ class PluginManagerLifecycleTest {
         override val spec: CommandSpec = CommandSpec(path = listOf(path))
 
         override suspend fun handle(invocation: CommandInvocation): CommandExecutionResult {
-            return CommandExecutionResult(CommandExecutionStatus.SUCCESS, "ok")
+            return CommandExecutionResult.success("ok")
         }
     }
 

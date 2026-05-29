@@ -4,17 +4,12 @@ import top.colter.dynamic.core.data.PlatformId
 import top.colter.dynamic.core.data.SourceUpdate
 import top.colter.dynamic.core.plugin.Plugin
 
-public sealed interface ParsedLink {
-    public val platformId: String
-    public val normalizedUrl: String
-}
-
 public data class ParsedDynamicLink(
-    override val platformId: String,
+    val platformId: PlatformId,
     public val updateId: String,
-    override val normalizedUrl: String,
+    val normalizedUrl: String,
     public val sourceUrl: String = normalizedUrl,
-) : ParsedLink
+)
 
 public sealed interface DynamicLinkResolution {
     public val parsedLink: ParsedDynamicLink

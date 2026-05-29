@@ -3,9 +3,7 @@ package top.colter.dynamic.core.task
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -20,7 +18,7 @@ import kotlin.time.Duration.Companion.milliseconds
 private val logger = loggerFor<TaskScheduler>()
 
 public class TaskScheduler(
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    private val scope: CoroutineScope,
     private val clock: Clock = Clock.systemDefaultZone(),
     private val delayProvider: suspend (Duration) -> Unit = { duration -> delay(duration) },
 ) {
@@ -39,6 +37,11 @@ public class TaskScheduler(
 
     public suspend fun stopAll() {
         runtimes.values.toList().forEach { it.stop() }
+    }
+
+    public suspend fun shutdown() {
+        stopAll()
+        runtimes.clear()
     }
 
     public fun isRunning(id: String): Boolean {

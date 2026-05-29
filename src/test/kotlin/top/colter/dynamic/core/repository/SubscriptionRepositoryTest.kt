@@ -4,7 +4,6 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -21,18 +20,12 @@ import top.colter.dynamic.core.event.EventBus
 import top.colter.dynamic.core.event.Listener
 import top.colter.dynamic.core.event.SubscriptionChangedEvent
 import top.colter.dynamic.core.event.SubscriptionChangeType
-import top.colter.dynamic.core.event.register
 import top.colter.dynamic.core.initTestDatabase
 import top.colter.dynamic.core.testPublisher
 import top.colter.dynamic.core.testPublisherKey
 import top.colter.dynamic.core.testTargetAddress
 
 class SubscriptionRepositoryTest {
-
-    @AfterTest
-    fun cleanup() {
-        EventBus.global.shutdown()
-    }
 
     @Test
     fun shouldCreateUniqueSubscriptionsAndFindActivePublishersWithSubscribers() {
@@ -48,9 +41,9 @@ class SubscriptionRepositoryTest {
             name = "channel-1",
         ).value
 
-        assertTrue(SubscriptionRepository.subscribe(onebotGroup.id, 1))
-        assertFalse(SubscriptionRepository.subscribe(onebotGroup.id, 1))
-        assertTrue(SubscriptionRepository.subscribe(discordChannel.id, 1))
+        assertTrue(SubscriptionRepository.subscribe(onebotGroup.id, 1).changed)
+        assertFalse(SubscriptionRepository.subscribe(onebotGroup.id, 1).changed)
+        assertTrue(SubscriptionRepository.subscribe(discordChannel.id, 1).changed)
 
         val subscriberIds = SubscriptionRepository.findSubscriberIdsByPublisherId(1)
         val subscribers = SubscriptionRepository.findSubscribersByPublisherId(1)
@@ -95,7 +88,7 @@ class SubscriptionRepositoryTest {
             ),
         )
 
-        assertTrue(SubscriptionRepository.subscribe(subscriberId = subscriber.id, publisherId = 1, policy = policy))
+        assertTrue(SubscriptionRepository.subscribe(subscriberId = subscriber.id, publisherId = 1, policy = policy).changed)
         val created = SubscriptionRepository.findBySubscriberAndPublisher(subscriber.id, 1)!!
         assertEquals(policy, created.policy)
 
@@ -114,28 +107,38 @@ class SubscriptionRepositoryTest {
             name = "group-1",
         ).value
         val events = Channel<SubscriptionChangedEvent>(Channel.UNLIMITED)
+        val eventBus = EventBus()
         object : Listener<SubscriptionChangedEvent> {
             override suspend fun onMessage(event: SubscriptionChangedEvent) {
                 events.send(event)
             }
-        }.register<SubscriptionChangedEvent>()
+        }.let { eventBus.subscribe(it) }
 
-        assertTrue(SubscriptionRepository.subscribe(subscriber.id, 1))
+        val subscribeResult = SubscriptionRepository.subscribe(subscriber.id, 1)
+        assertTrue(subscribeResult.changed)
+        subscribeResult.event?.let { eventBus.broadcast(it) }
         val subscribed = withTimeout(3_000) { events.receive() }
         assertEquals(SubscriptionChangeType.SUBSCRIBED, subscribed.changeType)
         assertEquals(1, subscribed.publisher.id)
         assertEquals(subscriber.id, subscribed.subscriber.id)
 
-        assertFalse(SubscriptionRepository.subscribe(subscriber.id, 1))
+        val duplicateResult = SubscriptionRepository.subscribe(subscriber.id, 1)
+        assertFalse(duplicateResult.changed)
+        duplicateResult.event?.let { eventBus.broadcast(it) }
         assertEquals(null, withTimeoutOrNull(300) { events.receive() })
 
-        assertTrue(SubscriptionRepository.unsubscribe(subscriber.id, 1))
+        val unsubscribeResult = SubscriptionRepository.unsubscribe(subscriber.id, 1)
+        assertTrue(unsubscribeResult.changed)
+        unsubscribeResult.event?.let { eventBus.broadcast(it) }
         val unsubscribed = withTimeout(3_000) { events.receive() }
         assertEquals(SubscriptionChangeType.UNSUBSCRIBED, unsubscribed.changeType)
         assertEquals(subscribed.subscription.id, unsubscribed.subscription.id)
 
-        assertFalse(SubscriptionRepository.unsubscribe(subscriber.id, 1))
+        val missingResult = SubscriptionRepository.unsubscribe(subscriber.id, 1)
+        assertFalse(missingResult.changed)
+        missingResult.event?.let { eventBus.broadcast(it) }
         assertEquals(null, withTimeoutOrNull(300) { events.receive() })
+        eventBus.shutdown()
     }
 
     private fun seedPublisher(id: Int, platformId: String, externalId: String) {

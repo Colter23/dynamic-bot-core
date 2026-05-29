@@ -3,6 +3,7 @@ package top.colter.dynamic.core.config
 import kotlin.io.path.createDirectories
 import kotlin.io.path.deleteIfExists
 import kotlin.io.path.exists
+import kotlin.io.path.createTempDirectory
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 import kotlin.test.Test
@@ -17,16 +18,17 @@ class ConfigServiceTest {
         val enabled: Boolean = true,
     )
 
-    private fun uniquePluginId(prefix: String): String = "$prefix-${System.nanoTime()}"
+    private fun service(): YamlConfigService = YamlConfigService(createTempDirectory("config-service-test"))
 
     @Test
     fun loadOrCreateShouldCreateConfigFileWhenMissing() {
-        val pluginId = uniquePluginId("test-config-create")
-        val path = DefaultConfigService.resolvePath(pluginId)
+        val configService = service()
+        val pluginId = "test-config-create"
+        val path = configService.resolvePath(pluginId)
         path.parent.createDirectories()
         path.deleteIfExists()
 
-        val config = DefaultConfigService.loadOrCreate(pluginId, TestConfig::class) { TestConfig() }
+        val config = configService.loadOrCreate(pluginId, TestConfig::class) { TestConfig() }
 
         assertTrue(path.exists())
         assertEquals(30000, config.pollingIntervalMs)
@@ -35,13 +37,14 @@ class ConfigServiceTest {
 
     @Test
     fun saveAndReloadShouldBeConsistent() {
-        val pluginId = uniquePluginId("test-config-save")
-        val path = DefaultConfigService.resolvePath(pluginId)
+        val configService = service()
+        val pluginId = "test-config-save"
+        val path = configService.resolvePath(pluginId)
         path.parent.createDirectories()
         path.deleteIfExists()
 
-        DefaultConfigService.save(pluginId, TestConfig(12345, false), TestConfig::class)
-        val reloaded = DefaultConfigService.reload(pluginId, TestConfig::class)
+        configService.save(pluginId, TestConfig(12345, false))
+        val reloaded = configService.reload(pluginId, TestConfig::class)
 
         assertEquals(12345, reloaded.pollingIntervalMs)
         assertEquals(false, reloaded.enabled)
@@ -49,12 +52,13 @@ class ConfigServiceTest {
 
     @Test
     fun reloadShouldReflectExternalEdit() {
-        val pluginId = uniquePluginId("test-config-reload")
-        val path = DefaultConfigService.resolvePath(pluginId)
+        val configService = service()
+        val pluginId = "test-config-reload"
+        val path = configService.resolvePath(pluginId)
         path.parent.createDirectories()
         path.writeText("pollingIntervalMs: 7777\nenabled: false\n")
 
-        val reloaded = DefaultConfigService.reload(pluginId, TestConfig::class)
+        val reloaded = configService.reload(pluginId, TestConfig::class)
 
         assertEquals(7777, reloaded.pollingIntervalMs)
         assertEquals(false, reloaded.enabled)
@@ -62,20 +66,22 @@ class ConfigServiceTest {
 
     @Test
     fun invalidPluginIdShouldFail() {
+        val configService = service()
         assertFailsWith<IllegalArgumentException> {
-            DefaultConfigService.resolvePath("../bad")
+            configService.resolvePath("../bad")
         }
     }
 
     @Test
     fun brokenYamlShouldThrowConfigExceptionWithPath() {
-        val pluginId = uniquePluginId("test-config-broken")
-        val path = DefaultConfigService.resolvePath(pluginId)
+        val configService = service()
+        val pluginId = "test-config-broken"
+        val path = configService.resolvePath(pluginId)
         path.parent.createDirectories()
         path.writeText("pollingIntervalMs: [\n")
 
         val ex = assertFailsWith<ConfigException> {
-            DefaultConfigService.reload(pluginId, TestConfig::class)
+            configService.reload(pluginId, TestConfig::class)
         }
 
         assertTrue(ex.message?.contains(path.toAbsolutePath().toString()) == true)
@@ -83,18 +89,32 @@ class ConfigServiceTest {
 
     @Test
     fun existsShouldReturnFalseForDifferentPlugin() {
-        val pluginA = uniquePluginId("test-config-a")
-        val pluginB = uniquePluginId("test-config-b")
-        val pathA = DefaultConfigService.resolvePath(pluginA)
-        val pathB = DefaultConfigService.resolvePath(pluginB)
+        val configService = service()
+        val pluginA = "test-config-a"
+        val pluginB = "test-config-b"
+        val pathA = configService.resolvePath(pluginA)
+        val pathB = configService.resolvePath(pluginB)
         pathA.parent.createDirectories()
         pathA.deleteIfExists()
         pathB.deleteIfExists()
 
-        DefaultConfigService.loadOrCreate(pluginA, TestConfig::class) { TestConfig() }
+        configService.loadOrCreate(pluginA, TestConfig::class) { TestConfig() }
 
-        assertTrue(DefaultConfigService.exists(pluginA))
-        assertTrue(!DefaultConfigService.exists(pluginB))
+        assertTrue(configService.exists(pluginA))
+        assertTrue(!configService.exists(pluginB))
+    }
+
+    @Test
+    fun reloadShouldRejectUnknownFields() {
+        val configService = service()
+        val pluginId = "test-config-unknown"
+        val path = configService.resolvePath(pluginId)
+        path.parent.createDirectories()
+        path.writeText("pollingIntervalMs: 7777\nenabled: false\nunknown: true\n")
+
+        assertFailsWith<ConfigException> {
+            configService.reload(pluginId, TestConfig::class)
+        }
     }
 
     @Test
@@ -117,6 +137,13 @@ class ConfigServiceTest {
         assertEquals(true, spec.fields.single().secret)
         assertEquals(true, spec.fields.single().restartRequired)
         assertEquals("test-plugin", spec.fields.single().restartTarget)
+
+        val jsonSpec = ConfigFieldSpec(
+            path = "command.permissions",
+            label = "权限规则",
+            type = ConfigFieldType.JSON,
+        )
+        assertEquals(ConfigFieldType.JSON, jsonSpec.type)
     }
 
     @Test
