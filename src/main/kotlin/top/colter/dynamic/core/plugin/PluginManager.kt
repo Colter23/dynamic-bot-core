@@ -3,6 +3,7 @@ package top.colter.dynamic.core.plugin
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory
 import com.fasterxml.jackson.module.kotlin.registerKotlinModule
+import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -14,14 +15,18 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import top.colter.dynamic.core.command.CommandRegistry
+import top.colter.dynamic.core.config.ConfigService
+import top.colter.dynamic.core.config.ConfigurablePlugin
+import top.colter.dynamic.core.config.DefaultConfigService
 import top.colter.dynamic.core.event.CommandResultEvent
-import top.colter.dynamic.core.event.EventManger
+import top.colter.dynamic.core.event.EventBus
 import top.colter.dynamic.core.event.Listener
 import top.colter.dynamic.core.event.ListenerToken
 import top.colter.dynamic.core.event.MessageEvent
 import top.colter.dynamic.core.event.SubscriptionChangedEvent
 import top.colter.dynamic.core.event.register
 import top.colter.dynamic.core.link.DynamicLinkResolver
+import top.colter.dynamic.core.task.TaskScheduler
 import top.colter.dynamic.core.tools.loggerFor
 import java.io.File
 import java.net.URLClassLoader
@@ -32,6 +37,8 @@ private val logger = loggerFor<PluginManager>()
 public class PluginManager(
     pluginDirPath: String = "plugins",
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    private val eventBus: EventBus = EventBus.global,
+    private val configService: ConfigService = DefaultConfigService,
     private val sinkMaxConcurrency: Int = 4,
     private val shutdownDrainTimeoutMs: Long = 5000,
 ) {
@@ -41,14 +48,12 @@ public class PluginManager(
     private val loader: PluginLoader = PluginLoader()
     private val sinkSemaphore: Semaphore = Semaphore(sinkMaxConcurrency)
 
-    private val plugins = ConcurrentHashMap<String, PluginInfo>()
-    private val inFlightDispatchJobs = ConcurrentHashMap.newKeySet<Job>()
+    private val plugins = ConcurrentHashMap<String, PluginRuntime>()
+    private val inFlightDispatchJobs = ConcurrentHashMap<String, MutableSet<Job>>()
     private val lifecycleLock: Any = Any()
-    private val subscriptionChangedListenerToken: ListenerToken = object : Listener<SubscriptionChangedEvent> {
-        override suspend fun onMessage(event: SubscriptionChangedEvent) {
-            dispatchSubscriptionChangedToSources(event)
-        }
-    }.register<SubscriptionChangedEvent>()
+
+    @Volatile
+    private var subscriptionChangedListenerToken: ListenerToken? = null
 
     @Volatile
     private var isShuttingDown: Boolean = false
@@ -57,134 +62,115 @@ public class PluginManager(
         synchronized(lifecycleLock) {
             val result = LoadResult()
             val scanResults = scanner.scanForPlugins().sortedBy { it.descriptor.id }
+            val duplicatedIds = scanResults
+                .groupBy { it.descriptor.id }
+                .filterValues { it.size > 1 }
+                .keys
 
-            scanResults.forEach { scanResult ->
-                val descriptor = scanResult.descriptor
-                runCatching {
-                    loadPlugin(scanResult)
-                    result.loadedPlugins.add(descriptor.id)
-                }.onFailure { e ->
-                    result.failedPlugins[descriptor.id] = e.message ?: e::class.simpleName ?: "未知错误"
-                    logger.error(e) {
-                        "插件加载失败：pluginId=${descriptor.id}"
+            duplicatedIds.forEach { id ->
+                result.failedPlugins[id] = "Duplicated plugin id: $id"
+            }
+
+            scanResults
+                .filterNot { it.descriptor.id in duplicatedIds }
+                .forEach { scanResult ->
+                    val descriptor = scanResult.descriptor
+                    runCatching {
+                        loadPlugin(scanResult)
+                        result.loadedPlugins.add(descriptor.id)
+                    }.onFailure { e ->
+                        result.failedPlugins[descriptor.id] = e.message ?: e::class.simpleName ?: "Unknown error"
+                        logger.error(e) { "Plugin load failed: pluginId=${descriptor.id}" }
                     }
                 }
-            }
 
             return result
         }
     }
 
-    public fun initAndStartAllPlugins() {
+    public fun startAllPlugins() {
         synchronized(lifecycleLock) {
-            orderedPluginsForStart().forEach { info ->
-                if (info.state == PluginState.LOADED) {
-                    initAndStartPlugin(info.descriptor.id)
+            ensureSubscriptionListenerRegistered()
+            orderedPluginsForStart().forEach { runtime ->
+                if (runtime.state == PluginState.LOADED) {
+                    startPlugin(runtime.descriptor.id)
                 }
             }
         }
     }
 
-    public fun initAndStartPlugin(pluginId: String) {
+    public fun startPlugin(pluginId: String) {
         synchronized(lifecycleLock) {
-            val info = plugins[pluginId] ?: return
+            ensureSubscriptionListenerRegistered()
+            val runtime = plugins[pluginId] ?: return
 
-            if (info.state == PluginState.STOPPED) {
-                logger.warn {
-                    "插件启动被拒绝，需重新加载：pluginId=$pluginId"
-                }
-                return
-            }
-
-            if (info.state != PluginState.LOADED) {
-                logger.warn {
-                    "跳过插件启动：pluginId=$pluginId，状态=${info.state}"
-                }
+            if (runtime.state != PluginState.LOADED) {
+                logger.warn { "Skip plugin start: pluginId=$pluginId state=${runtime.state}" }
                 return
             }
 
             runCatching {
-                info.instance?.init()
-                updateState(pluginId, PluginState.INITIALIZED)
-                info.instance?.start()
-                registerCommands(info)
-                updateState(pluginId, PluginState.ACTIVE)
-                logger.info {
-                    "插件已启动：pluginId=$pluginId"
-                }
+                runBlocking { runtime.instance.onStart() }
+                registerCommands(runtime)
+                runtime.state = PluginState.ACTIVE
+                runtime.error = null
+                logger.info { "Plugin started: pluginId=$pluginId" }
             }.onFailure { e ->
                 CommandRegistry.unregisterByOwner(pluginId)
-                updateState(pluginId, PluginState.FAILED, e)
-                logger.error(e) {
-                    "插件启动失败：pluginId=$pluginId"
-                }
+                drainDispatchJobs(pluginId)
+                runCatching { runBlocking { runtime.instance.onStop() } }
+                    .onFailure { stopError ->
+                        logger.warn(stopError) { "Plugin rollback stop failed: pluginId=$pluginId" }
+                    }
+                runtime.state = PluginState.FAILED
+                runtime.error = e
+                logger.error(e) { "Plugin start failed: pluginId=$pluginId" }
             }
         }
     }
 
     public fun stopAllPlugins() {
         synchronized(lifecycleLock) {
-            orderedPluginsForStop().forEach { info ->
-                stopPlugin(info.descriptor.id)
+            orderedPluginsForStop().forEach { runtime ->
+                stopPlugin(runtime.descriptor.id)
             }
         }
     }
 
     public fun stopPlugin(pluginId: String) {
         synchronized(lifecycleLock) {
-            val info = plugins[pluginId] ?: return
-
-            if (info.state == PluginState.UNLOADED) {
-                CommandRegistry.unregisterByOwner(pluginId)
-                return
-            }
-
-            if (info.state == PluginState.STOPPED) {
-                CommandRegistry.unregisterByOwner(pluginId)
-                runCatching { (info.classLoader as? URLClassLoader)?.close() }
-                    .onFailure { logger.warn(it) { "关闭插件类加载器失败：pluginId=$pluginId" } }
-                return
-            }
-
-            runCatching {
-                CommandRegistry.unregisterByOwner(pluginId)
-                if (info.state != PluginState.FAILED) {
-                    info.instance?.stop()
-                }
-                info.instance?.cleanup()
-                (info.classLoader as? URLClassLoader)?.close()
-                updateState(pluginId, PluginState.STOPPED)
-                logger.info {
-                    "插件已停止：pluginId=$pluginId"
-                }
-            }.onFailure { e ->
-                updateState(pluginId, PluginState.FAILED, e)
-                logger.error(e) {
-                    "插件停止失败：pluginId=$pluginId"
-                }
-            }
+            plugins[pluginId]?.let { stopPlugin(it) }
         }
     }
 
     public fun unloadPlugin(pluginId: String): Boolean {
         synchronized(lifecycleLock) {
-            val exists = plugins.containsKey(pluginId)
-            if (!exists) return false
+            val runtime = plugins[pluginId] ?: return false
+            stopPlugin(runtime)
 
-            stopPlugin(pluginId)
-            val removed = plugins.remove(pluginId) != null
-            if (removed) {
-                logger.info { "插件已卸载：pluginId=$pluginId" }
-            }
-            return removed
+            runCatching { runBlocking { runtime.instance.onUnload() } }
+                .onFailure {
+                    runtime.state = PluginState.FAILED
+                    runtime.error = it
+                    logger.warn(it) { "Plugin unload hook failed: pluginId=$pluginId" }
+                }
+            CommandRegistry.unregisterByOwner(pluginId)
+            drainDispatchJobs(pluginId)
+            runtime.scope.cancel("Plugin unloaded: $pluginId")
+            runCatching { (runtime.classLoader as? URLClassLoader)?.close() }
+                .onFailure { logger.warn(it) { "Failed to close plugin classloader: pluginId=$pluginId" } }
+            plugins.remove(pluginId)
+            inFlightDispatchJobs.remove(pluginId)
+            logger.info { "Plugin unloaded: pluginId=$pluginId" }
+            return true
         }
     }
 
     public fun reloadPlugin(pluginId: String): PluginReloadResult {
         synchronized(lifecycleLock) {
             if (!plugins.containsKey(pluginId)) {
-                val message = "插件不存在：$pluginId"
-                logger.warn { "插件重载失败，未找到插件：pluginId=$pluginId" }
+                val message = "Plugin not found: $pluginId"
+                logger.warn { "Plugin reload failed: pluginId=$pluginId reason=not_found" }
                 return PluginReloadResult(
                     pluginId = pluginId,
                     success = false,
@@ -194,35 +180,34 @@ public class PluginManager(
                 )
             }
 
-            unloadPlugin(pluginId)
             val scanResult = scanner.scanForPlugins().firstOrNull { it.descriptor.id == pluginId }
             if (scanResult == null) {
-                val message = "插件文件不存在：$pluginId"
-                logger.warn { "插件重载失败，未找到插件文件：pluginId=$pluginId" }
+                val message = "Plugin file not found or descriptor invalid: $pluginId"
+                logger.warn { "Plugin reload failed: pluginId=$pluginId reason=file_missing_or_invalid" }
                 return PluginReloadResult(
                     pluginId = pluginId,
                     success = false,
-                    changed = true,
+                    changed = false,
                     message = message,
                     error = message,
                 )
             }
 
             return runCatching {
+                unloadPlugin(pluginId)
                 loadPlugin(scanResult)
-                initAndStartPlugin(pluginId)
-                val info = plugins[pluginId]
+                startPlugin(pluginId)
+                val info = plugins[pluginId]?.toInfo()
                 if (info?.state == PluginState.ACTIVE) {
                     PluginReloadResult(
                         pluginId = pluginId,
                         success = true,
                         changed = true,
                         pluginState = info.state,
-                        message = "插件已重载：$pluginId",
+                        message = "Plugin reloaded: $pluginId",
                     )
                 } else {
-                    val message = info?.error?.message
-                        ?: "插件重载结束但状态异常：${info?.state ?: "未知"}"
+                    val message = info?.error?.message ?: "Plugin reload ended with state=${info?.state ?: "unknown"}"
                     PluginReloadResult(
                         pluginId = pluginId,
                         success = false,
@@ -233,14 +218,14 @@ public class PluginManager(
                     )
                 }
             }.getOrElse {
-                logger.error(it) { "插件重载失败：pluginId=$pluginId" }
+                logger.error(it) { "Plugin reload failed: pluginId=$pluginId" }
                 PluginReloadResult(
                     pluginId = pluginId,
                     success = false,
                     changed = true,
                     pluginState = plugins[pluginId]?.state,
-                    message = it.message ?: it::class.simpleName ?: "插件重载失败",
-                    error = it.message ?: it::class.qualifiedName ?: "插件重载失败",
+                    message = it.message ?: it::class.simpleName ?: "Plugin reload failed",
+                    error = it.message ?: it::class.qualifiedName ?: "Plugin reload failed",
                 )
             }
         }
@@ -248,53 +233,45 @@ public class PluginManager(
 
     public fun dispatchMessageToSinks(event: MessageEvent) {
         if (isShuttingDown) {
-            logger.debug { "关闭中跳过消息分发：messageId=${event.message.id}" }
+            logger.debug { "Skip message dispatch during shutdown: messageId=${event.message.id}" }
             return
         }
 
         val eventId = event.message.id
-        activeMessageSinkPlugins().forEach { info ->
-            val sink = info.instance as? MessageSinkPlugin ?: return@forEach
-            val job = scope.launch {
-                if (isShuttingDown) return@launch
+        activeMessageSinkPlugins().forEach { runtime ->
+            val sink = runtime.instance as? MessageSinkPlugin ?: return@forEach
+            launchForPlugin(runtime.descriptor.id) {
+                if (isShuttingDown) return@launchForPlugin
                 sinkSemaphore.withPermit {
                     runCatching { sink.onMessage(event) }
                         .onFailure {
                             logger.error(it) {
-                                "消息分发失败：pluginId=${info.descriptor.id}，messageId=$eventId"
+                                "Message dispatch failed: pluginId=${runtime.descriptor.id} messageId=$eventId"
                             }
                         }
                 }
-            }
-            inFlightDispatchJobs.add(job)
-            job.invokeOnCompletion {
-                inFlightDispatchJobs.remove(job)
             }
         }
     }
 
     public fun dispatchCommandResultToSinks(event: CommandResultEvent) {
         if (isShuttingDown) {
-            logger.debug { "关闭中跳过命令结果分发：traceId=${event.inReplyTo}" }
+            logger.debug { "Skip command result dispatch during shutdown: traceId=${event.inReplyTo}" }
             return
         }
 
-        activeMessageSinkPlugins().forEach { info ->
-            val sink = info.instance as? MessageSinkPlugin ?: return@forEach
-            val job = scope.launch {
-                if (isShuttingDown) return@launch
+        activeMessageSinkPlugins().forEach { runtime ->
+            val sink = runtime.instance as? MessageSinkPlugin ?: return@forEach
+            launchForPlugin(runtime.descriptor.id) {
+                if (isShuttingDown) return@launchForPlugin
                 sinkSemaphore.withPermit {
                     runCatching { sink.onCommandResult(event) }
                         .onFailure {
                             logger.error(it) {
-                                "命令结果分发失败：pluginId=${info.descriptor.id}，traceId=${event.inReplyTo}"
+                                "Command result dispatch failed: pluginId=${runtime.descriptor.id} traceId=${event.inReplyTo}"
                             }
                         }
                 }
-            }
-            inFlightDispatchJobs.add(job)
-            job.invokeOnCompletion {
-                inFlightDispatchJobs.remove(job)
             }
         }
     }
@@ -302,27 +279,28 @@ public class PluginManager(
     public fun dispatchSubscriptionChangedToSources(event: SubscriptionChangedEvent) {
         if (isShuttingDown) {
             logger.debug {
-                "关闭中跳过订阅变更分发：publisherId=${event.publisher.id}，subscriptionId=${event.subscription.id}"
+                "Skip subscription dispatch during shutdown: publisherId=${event.publisher.id} subscriptionId=${event.subscription.id}"
             }
             return
         }
 
-        activeDynamicSourcePlugins().forEach { info ->
-            val source = info.instance as? DynamicSourcePlugin ?: return@forEach
-            val job = scope.launch {
-                if (isShuttingDown) return@launch
-                runCatching { source.onSubscriptionChanged(event) }
-                    .onFailure {
-                        logger.error(it) {
-                            "订阅变更分发失败：pluginId=${info.descriptor.id}，publisherId=${event.publisher.id}，subscriptionId=${event.subscription.id}"
+        activePublisherSourcePlugins()
+            .filter { runtime ->
+                val source = runtime.instance as? PublisherSourcePlugin ?: return@filter false
+                source.platformId == event.publisher.platformId
+            }
+            .forEach { runtime ->
+                val source = runtime.instance as? PublisherSourcePlugin ?: return@forEach
+                launchForPlugin(runtime.descriptor.id) {
+                    if (isShuttingDown) return@launchForPlugin
+                    runCatching { source.onSubscriptionChanged(event) }
+                        .onFailure {
+                            logger.error(it) {
+                                "Subscription dispatch failed: pluginId=${runtime.descriptor.id} publisherId=${event.publisher.id}"
+                            }
                         }
-                    }
+                }
             }
-            inFlightDispatchJobs.add(job)
-            job.invokeOnCompletion {
-                inFlightDispatchJobs.remove(job)
-            }
-        }
     }
 
     public fun shutdown() {
@@ -331,136 +309,299 @@ public class PluginManager(
             isShuttingDown = true
         }
         stopAllPlugins()
-        EventManger.removeListener(subscriptionChangedListenerToken)
-        runBlocking {
-            withTimeoutOrNull(shutdownDrainTimeoutMs) {
-                while (inFlightDispatchJobs.isNotEmpty()) {
-                    inFlightDispatchJobs.toList().forEach { it.join() }
-                }
-            } ?: logger.warn { "关闭等待分发任务超时：timeoutMs=$shutdownDrainTimeoutMs" }
-        }
-        scope.cancel("插件管理器关闭")
-    }
-
-    public fun getDynamicSourcePlugins(): List<PluginInfo> {
-        return plugins.values.filter { PluginCapability.DYNAMIC_SOURCE in it.descriptor.capabilities }
-    }
-
-    public fun getMessageSinkPlugins(): List<PluginInfo> {
-        return plugins.values.filter { PluginCapability.MESSAGE_SINK in it.descriptor.capabilities }
-    }
-
-    public fun getDynamicLinkResolvers(): List<DynamicLinkResolver> {
-        return activeLinkResolverPlugins()
-            .mapNotNull { it.instance as? DynamicLinkResolver }
+        subscriptionChangedListenerToken?.let { eventBus.removeListener(it) }
+        subscriptionChangedListenerToken = null
+        drainAllDispatchJobs()
+        scope.cancel("Plugin manager shutdown")
     }
 
     public fun getAllPlugins(): List<PluginInfo> {
-        return plugins.values.toList()
+        return plugins.values.map { it.toInfo() }.sortedBy { it.descriptor.id }
     }
 
-    public fun findPlatformPublisherPlugin(platformId: String): PlatformPublisherPlugin? {
-        return activeDynamicSourcePlugins()
-            .mapNotNull { it.instance as? PlatformPublisherPlugin }
-            .firstOrNull { it.platformId.equals(platformId, ignoreCase = true) }
+    public fun getMessageSinkPlugins(): List<PluginHandle<MessageSinkPlugin>> {
+        return activeExtensionHandles()
+    }
+
+    public fun getConfigurablePlugins(): List<PluginHandle<ConfigurablePlugin<*>>> {
+        return extensionHandles(activeOnly = false)
+    }
+
+    public fun getPublisherLoginProviders(): List<PluginHandle<PublisherLoginProvider>> {
+        return activeExtensionHandles()
+    }
+
+    public fun getDynamicLinkResolvers(): List<DynamicLinkResolver> {
+        return activeExtensionHandles<DynamicLinkResolver>().map { it.instance }
+    }
+
+    public fun findPublisherLookupPlugin(platformId: String): PublisherLookupPlugin? {
+        val normalized = top.colter.dynamic.core.data.PlatformId.of(platformId)
+        return activeExtensionHandles<PublisherLookupPlugin>()
+            .firstOrNull { it.instance.platformId == normalized }
+            ?.instance
+    }
+
+    public fun findPublisherFollowPlugin(platformId: String): PublisherFollowPlugin? {
+        val normalized = top.colter.dynamic.core.data.PlatformId.of(platformId)
+        return activeExtensionHandles<PublisherFollowPlugin>()
+            .firstOrNull { it.instance.platformId == normalized }
+            ?.instance
+    }
+
+    public fun findPublisherLoginProvider(platformId: String): PublisherLoginProvider? {
+        val normalized = top.colter.dynamic.core.data.PlatformId.of(platformId)
+        return activeExtensionHandles<PublisherLoginProvider>()
+            .firstOrNull { it.instance.platformId == normalized }
+            ?.instance
+    }
+
+    internal fun registerPluginForTest(
+        descriptor: PluginDescriptor,
+        instance: Plugin,
+        capabilities: Set<PluginCapability> = inferCapabilities(instance),
+        state: PluginState = PluginState.LOADED,
+        classLoader: ClassLoader? = null,
+    ) {
+        val pluginScope = createPluginScope(descriptor.id)
+        plugins[descriptor.id] = PluginRuntime(
+            descriptor = descriptor,
+            capabilities = capabilities,
+            instance = instance,
+            classLoader = classLoader,
+            sourceJarPath = "",
+            scope = pluginScope,
+            taskScheduler = TaskScheduler(pluginScope),
+            state = state,
+        )
     }
 
     private fun loadPlugin(scanResult: PluginScanner.ScanResult) {
         val descriptor = scanResult.descriptor
+        validateDescriptor(descriptor)
         require(!plugins.containsKey(descriptor.id)) { "Duplicated plugin id: ${descriptor.id}" }
         validateApiVersion(descriptor.apiVersion)
 
         val loaded = loader.load(descriptor, scanResult.jarFile.absolutePath)
-        val info = PluginInfo(
+        val capabilities = inferCapabilities(loaded.instance)
+        require(capabilities.isNotEmpty()) { "Plugin ${descriptor.id} does not implement any known extension interface" }
+
+        val pluginScope = createPluginScope(descriptor.id)
+        val runtime = PluginRuntime(
             descriptor = descriptor,
-            state = PluginState.LOADED,
+            capabilities = capabilities,
             instance = loaded.instance,
             classLoader = loaded.classLoader,
             sourceJarPath = scanResult.jarFile.absolutePath,
+            scope = pluginScope,
+            taskScheduler = TaskScheduler(pluginScope),
         )
-        plugins[descriptor.id] = info
-        logger.debug {
-            "插件已加载：pluginId=${descriptor.id}，api=${descriptor.apiVersion}，能力=${descriptor.capabilities}"
+        val context = PluginContext(
+            pluginId = descriptor.id,
+            descriptor = descriptor,
+            eventBus = eventBus,
+            configService = configService,
+            scope = pluginScope,
+            taskScheduler = runtime.taskScheduler,
+        )
+
+        runCatching {
+            runBlocking { loaded.instance.onLoad(context) }
+        }.onFailure {
+            pluginScope.cancel("Plugin load failed: ${descriptor.id}")
+            runCatching { loaded.classLoader.close() }
+            throw it
         }
+
+        plugins[descriptor.id] = runtime
+        logger.debug {
+            "Plugin loaded: pluginId=${descriptor.id} api=${descriptor.apiVersion} capabilities=$capabilities"
+        }
+    }
+
+    private fun stopPlugin(runtime: PluginRuntime) {
+        val pluginId = runtime.descriptor.id
+        CommandRegistry.unregisterByOwner(pluginId)
+
+        if (runtime.state == PluginState.ACTIVE) {
+            runtime.state = PluginState.LOADED
+            drainDispatchJobs(pluginId)
+            runCatching {
+                runBlocking { runtime.instance.onStop() }
+                runtime.error = null
+                logger.info { "Plugin stopped: pluginId=$pluginId" }
+            }.onFailure { e ->
+                runtime.state = PluginState.FAILED
+                runtime.error = e
+                logger.error(e) { "Plugin stop failed: pluginId=$pluginId" }
+            }
+        } else {
+            drainDispatchJobs(pluginId)
+        }
+    }
+
+    private fun ensureSubscriptionListenerRegistered() {
+        if (subscriptionChangedListenerToken != null) return
+        subscriptionChangedListenerToken = object : Listener<SubscriptionChangedEvent> {
+            override suspend fun onMessage(event: SubscriptionChangedEvent) {
+                dispatchSubscriptionChangedToSources(event)
+            }
+        }.register(eventBus)
+    }
+
+    private fun validateDescriptor(descriptor: PluginDescriptor) {
+        require(PLUGIN_ID_REGEX.matches(descriptor.id)) { "Invalid plugin id: ${descriptor.id}" }
+        require(descriptor.mainClass.isNotBlank()) { "Plugin ${descriptor.id} mainClass cannot be blank" }
     }
 
     private fun validateApiVersion(apiVersion: String) {
-        val parsed = parseSemVer(apiVersion)
-            ?: throw IllegalArgumentException("Invalid apiVersion=$apiVersion, expected major.minor.patch")
-        require(parsed.major == 2) { "Unsupported apiVersion=$apiVersion, expected major=2" }
+        require(apiVersion == CORE_PLUGIN_API_VERSION) {
+            "Unsupported apiVersion=$apiVersion, expected $CORE_PLUGIN_API_VERSION"
+        }
     }
 
-    private fun parseSemVer(version: String): SemVer? {
-        val match = Regex("^(\\d+)\\.(\\d+)\\.(\\d+)$").matchEntire(version) ?: return null
-        return SemVer(
-            major = match.groupValues[1].toInt(),
-            minor = match.groupValues[2].toInt(),
-            patch = match.groupValues[3].toInt(),
+    private fun inferCapabilities(instance: Plugin): Set<PluginCapability> {
+        return buildSet {
+            if (instance is PublisherSourcePlugin) add(PluginCapability.PUBLISHER_SOURCE)
+            if (instance is PublisherLookupPlugin) add(PluginCapability.PUBLISHER_LOOKUP)
+            if (instance is PublisherFollowPlugin) add(PluginCapability.PUBLISHER_FOLLOW)
+            if (instance is PublisherLoginProvider) add(PluginCapability.PUBLISHER_LOGIN)
+            if (instance is MessageSinkPlugin) add(PluginCapability.MESSAGE_SINK)
+            if (instance is CommandContributor) add(PluginCapability.COMMAND_CONTRIBUTOR)
+            if (instance is DynamicLinkResolver) add(PluginCapability.LINK_RESOLVER)
+            if (instance is ConfigurablePlugin<*>) add(PluginCapability.CONFIGURABLE)
+        }
+    }
+
+    private fun activeMessageSinkPlugins(): List<PluginRuntime> {
+        return activePluginsWith(PluginCapability.MESSAGE_SINK)
+    }
+
+    private fun activePublisherSourcePlugins(): List<PluginRuntime> {
+        return activePluginsWith(PluginCapability.PUBLISHER_SOURCE)
+    }
+
+    private fun activePluginsWith(capability: PluginCapability): List<PluginRuntime> {
+        return plugins.values
+            .filter { capability in it.capabilities && it.state == PluginState.ACTIVE }
+            .sortedBy { it.descriptor.id }
+    }
+
+    private fun registerCommands(runtime: PluginRuntime) {
+        if (PluginCapability.COMMAND_CONTRIBUTOR !in runtime.capabilities) return
+        val contributor = runtime.instance as? CommandContributor ?: return
+        contributor.commandHandlers().forEach { handler ->
+            CommandRegistry.register(handler, runtime.descriptor.id)
+        }
+    }
+
+    private inline fun <reified T : Any> activeExtensionHandles(): List<PluginHandle<T>> {
+        return extensionHandles(activeOnly = true)
+    }
+
+    private inline fun <reified T : Any> extensionHandles(activeOnly: Boolean): List<PluginHandle<T>> {
+        return plugins.values
+            .filter { !activeOnly || it.state == PluginState.ACTIVE }
+            .mapNotNull { runtime ->
+                val instance = runtime.instance as? T ?: return@mapNotNull null
+                PluginHandle(runtime.toInfo(), instance)
+            }
+            .sortedBy { it.info.descriptor.id }
+    }
+
+    private fun orderedPluginsForStart(): List<PluginRuntime> {
+        return plugins.values.sortedWith(compareBy<PluginRuntime> { startPriority(it) }.thenBy { it.descriptor.id })
+    }
+
+    private fun orderedPluginsForStop(): List<PluginRuntime> {
+        return plugins.values.sortedWith(compareBy<PluginRuntime> { stopPriority(it) }.thenByDescending { it.descriptor.id })
+    }
+
+    private fun startPriority(runtime: PluginRuntime): Int {
+        return when {
+            PluginCapability.MESSAGE_SINK in runtime.capabilities -> 0
+            PluginCapability.COMMAND_CONTRIBUTOR in runtime.capabilities -> 10
+            PluginCapability.PUBLISHER_SOURCE in runtime.capabilities -> 20
+            else -> 100
+        }
+    }
+
+    private fun stopPriority(runtime: PluginRuntime): Int {
+        return when {
+            PluginCapability.PUBLISHER_SOURCE in runtime.capabilities -> 0
+            PluginCapability.COMMAND_CONTRIBUTOR in runtime.capabilities -> 10
+            PluginCapability.MESSAGE_SINK in runtime.capabilities -> 20
+            else -> 100
+        }
+    }
+
+    private fun createPluginScope(pluginId: String): CoroutineScope {
+        val parentJob = scope.coroutineContext[Job]
+        val contextWithoutJob = scope.coroutineContext.minusKey(Job) + CoroutineName("plugin-$pluginId")
+        val job = if (parentJob != null) SupervisorJob(parentJob) else SupervisorJob()
+        return CoroutineScope(contextWithoutJob + job)
+    }
+
+    private fun launchForPlugin(pluginId: String, block: suspend CoroutineScope.() -> Unit) {
+        val runtime = plugins[pluginId] ?: return
+        val jobSet = inFlightDispatchJobs.computeIfAbsent(pluginId) { ConcurrentHashMap.newKeySet() }
+        val job = runtime.scope.launch(block = block)
+        jobSet.add(job)
+        job.invokeOnCompletion {
+            jobSet.remove(job)
+            if (jobSet.isEmpty()) {
+                inFlightDispatchJobs.remove(pluginId, jobSet)
+            }
+        }
+    }
+
+    private fun drainDispatchJobs(pluginId: String) {
+        runBlocking {
+            withTimeoutOrNull(shutdownDrainTimeoutMs) {
+                while (true) {
+                    val jobs = inFlightDispatchJobs[pluginId]?.toList().orEmpty()
+                    if (jobs.isEmpty()) return@withTimeoutOrNull
+                    jobs.forEach { it.join() }
+                }
+            } ?: logger.warn { "Timed out waiting for plugin dispatch jobs: pluginId=$pluginId timeoutMs=$shutdownDrainTimeoutMs" }
+        }
+    }
+
+    private fun drainAllDispatchJobs() {
+        runBlocking {
+            withTimeoutOrNull(shutdownDrainTimeoutMs) {
+                while (inFlightDispatchJobs.isNotEmpty()) {
+                    inFlightDispatchJobs.values.flatMap { it.toList() }.forEach { it.join() }
+                }
+            } ?: logger.warn { "Timed out waiting for dispatch jobs: timeoutMs=$shutdownDrainTimeoutMs" }
+        }
+    }
+
+    private class PluginRuntime(
+        val descriptor: PluginDescriptor,
+        val capabilities: Set<PluginCapability>,
+        val instance: Plugin,
+        val classLoader: ClassLoader?,
+        val sourceJarPath: String,
+        val loadTime: Long = System.currentTimeMillis(),
+        val scope: CoroutineScope,
+        val taskScheduler: TaskScheduler,
+        @Volatile var state: PluginState = PluginState.LOADED,
+        @Volatile var error: Throwable? = null,
+    ) {
+        fun toInfo(): PluginInfo = PluginInfo(
+            descriptor = descriptor,
+            capabilities = capabilities,
+            state = state,
+            sourceJarPath = sourceJarPath,
+            loadTime = loadTime,
+            error = error,
         )
     }
 
-    private fun activeMessageSinkPlugins(): List<PluginInfo> {
-        return plugins.values
-            .filter { PluginCapability.MESSAGE_SINK in it.descriptor.capabilities && it.state == PluginState.ACTIVE }
-            .sortedBy { it.descriptor.id }
+    private companion object {
+        private val PLUGIN_ID_REGEX: Regex = Regex("^[a-zA-Z0-9._-]+$")
     }
-
-    private fun activeDynamicSourcePlugins(): List<PluginInfo> {
-        return plugins.values
-            .filter { PluginCapability.DYNAMIC_SOURCE in it.descriptor.capabilities && it.state == PluginState.ACTIVE }
-            .sortedBy { it.descriptor.id }
-    }
-
-    private fun activeLinkResolverPlugins(): List<PluginInfo> {
-        return plugins.values
-            .filter { PluginCapability.LINK_RESOLVER in it.descriptor.capabilities && it.state == PluginState.ACTIVE }
-            .sortedBy { it.descriptor.id }
-    }
-
-    private fun registerCommands(info: PluginInfo) {
-        if (PluginCapability.COMMAND_CONTRIBUTOR !in info.descriptor.capabilities) return
-        val contributor = info.instance as? CommandContributor ?: return
-        contributor.commandHandlers().forEach { handler ->
-            CommandRegistry.register(handler, info.descriptor.id)
-        }
-    }
-
-    private fun orderedPluginsForStart(): List<PluginInfo> {
-        return plugins.values.sortedWith(compareBy<PluginInfo> { startPriority(it) }.thenBy { it.descriptor.id })
-    }
-
-    private fun orderedPluginsForStop(): List<PluginInfo> {
-        return plugins.values.sortedWith(compareBy<PluginInfo> { stopPriority(it) }.thenByDescending { it.descriptor.id })
-    }
-
-    private fun startPriority(info: PluginInfo): Int {
-        return when {
-            PluginCapability.MESSAGE_SINK in info.descriptor.capabilities -> 0
-            PluginCapability.COMMAND_CONTRIBUTOR in info.descriptor.capabilities -> 10
-            PluginCapability.DYNAMIC_SOURCE in info.descriptor.capabilities -> 20
-            else -> 100
-        }
-    }
-
-    private fun stopPriority(info: PluginInfo): Int {
-        return when {
-            PluginCapability.DYNAMIC_SOURCE in info.descriptor.capabilities -> 0
-            PluginCapability.COMMAND_CONTRIBUTOR in info.descriptor.capabilities -> 10
-            PluginCapability.MESSAGE_SINK in info.descriptor.capabilities -> 20
-            else -> 100
-        }
-    }
-
-    private fun updateState(pluginId: String, state: PluginState, error: Throwable? = null) {
-        val current = plugins[pluginId] ?: return
-        plugins[pluginId] = current.copy(state = state, error = error)
-    }
-
-    private data class SemVer(
-        val major: Int,
-        val minor: Int,
-        val patch: Int,
-    )
 }
 
 public data class LoadResult(

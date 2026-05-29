@@ -1,6 +1,5 @@
 package top.colter.dynamic.core.plugin
 
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -13,10 +12,11 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import top.colter.dynamic.core.data.EntityState
+import top.colter.dynamic.core.data.PlatformId
 import top.colter.dynamic.core.data.Subscriber
 import top.colter.dynamic.core.data.Subscription
 import top.colter.dynamic.core.data.TargetKind
-import top.colter.dynamic.core.event.EventManger
+import top.colter.dynamic.core.event.EventBus
 import top.colter.dynamic.core.event.SubscriptionChangedEvent
 import top.colter.dynamic.core.event.SubscriptionChangeType
 import top.colter.dynamic.core.event.broadcast
@@ -24,56 +24,48 @@ import top.colter.dynamic.core.testPublisher
 import top.colter.dynamic.core.testTargetAddress
 
 class PluginManagerSubscriptionEventTest {
+    private val eventBus = EventBus()
 
     @AfterTest
     fun cleanup() {
-        EventManger.shutdown()
+        eventBus.shutdown()
     }
 
     @Test
     fun shouldDispatchSubscriptionChangesOnlyToActiveSourcePlugins() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        EventManger.configureScope(scope)
-        val manager = PluginManager(pluginDirPath = kotlin.io.path.createTempDirectory("plugin-manager-events").toString(), scope = scope)
+        eventBus.configureScope(scope)
+        val manager = PluginManager(
+            pluginDirPath = kotlin.io.path.createTempDirectory("plugin-manager-events").toString(),
+            scope = scope,
+            eventBus = eventBus,
+        )
         val activeSource = FakeSourcePlugin()
         val loadedSource = FakeSourcePlugin()
 
-        pluginMap(manager)["active-source"] = pluginInfo("active-source", PluginState.ACTIVE, activeSource)
-        pluginMap(manager)["loaded-source"] = pluginInfo("loaded-source", PluginState.LOADED, loadedSource)
+        manager.registerPluginForTest(descriptor("active-source", activeSource), activeSource, state = PluginState.ACTIVE)
+        manager.registerPluginForTest(descriptor("loaded-source", loadedSource), loadedSource, state = PluginState.LOADED)
+        manager.startPlugin("active-source")
 
         val event = demoEvent()
-        event.broadcast()
+        event.broadcast(eventBus)
 
         assertEquals(event, withTimeout(3_000) { activeSource.events.receive() })
         assertEquals(null, withTimeoutOrNull(300) { loadedSource.events.receive() })
 
         manager.shutdown()
-        event.broadcast()
+        event.broadcast(eventBus)
 
         assertEquals(null, withTimeoutOrNull(300) { activeSource.events.receive() })
         scope.cancel()
     }
 
-    @Suppress("UNCHECKED_CAST")
-    private fun pluginMap(manager: PluginManager): ConcurrentHashMap<String, PluginInfo> {
-        val field = PluginManager::class.java.getDeclaredField("plugins")
-        field.isAccessible = true
-        return field.get(manager) as ConcurrentHashMap<String, PluginInfo>
-    }
-
-    private fun pluginInfo(id: String, state: PluginState, plugin: Plugin): PluginInfo {
-        return PluginInfo(
-            descriptor = PluginDescriptor(
-                id = id,
-                name = id,
-                version = "test",
-                mainClass = plugin::class.java.name,
-                capabilities = setOf(PluginCapability.DYNAMIC_SOURCE),
-            ),
-            state = state,
-            instance = plugin,
-            classLoader = null,
-            sourceJarPath = "",
+    private fun descriptor(id: String, plugin: Plugin): PluginDescriptor {
+        return PluginDescriptor(
+            id = id,
+            name = id,
+            version = "test",
+            mainClass = plugin::class.java.name,
         )
     }
 
@@ -102,16 +94,9 @@ class PluginManagerSubscriptionEventTest {
         )
     }
 
-    private class FakeSourcePlugin : DynamicSourcePlugin {
+    private class FakeSourcePlugin : PublisherSourcePlugin {
+        override val platformId: PlatformId = PlatformId.of("bilibili")
         val events: Channel<SubscriptionChangedEvent> = Channel(Channel.UNLIMITED)
-
-        override fun init() {}
-
-        override fun start() {}
-
-        override fun stop() {}
-
-        override fun cleanup() {}
 
         override suspend fun onSubscriptionChanged(event: SubscriptionChangedEvent) {
             events.send(event)

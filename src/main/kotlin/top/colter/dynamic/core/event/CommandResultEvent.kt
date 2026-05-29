@@ -11,4 +11,4 @@ public data class CommandResultEvent(
     val inReplyTo: String,
     val status: CommandStatus,
     val errorMessage: String? = null,
-) : AbstractEvent(sourcePlugin)
+) : Event

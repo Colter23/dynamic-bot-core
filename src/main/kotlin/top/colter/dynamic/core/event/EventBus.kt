@@ -1,12 +1,12 @@
 package top.colter.dynamic.core.event
 
-import io.github.oshai.kotlinlogging.KLogger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import io.github.oshai.kotlinlogging.KLogger
 import top.colter.dynamic.core.tools.loggerFor
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -14,10 +14,11 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.coroutines.CoroutineContext
 
 @PublishedApi
-internal val logger: KLogger = loggerFor<EventManger>()
+internal val eventBusLogger: KLogger = loggerFor<EventBus>()
 
-public object EventManger {
-
+public class EventBus(
+    parentContext: CoroutineContext = Dispatchers.Default,
+) {
     public data class ListenerEntry(
         val token: ListenerToken,
         val listener: Listener<Event>,
@@ -26,13 +27,12 @@ public object EventManger {
     @PublishedApi
     internal val eventMap: MutableMap<String, CopyOnWriteArrayList<ListenerEntry>> = ConcurrentHashMap()
     private val scopeLock: Any = Any()
-    private var parentContext: CoroutineContext = Dispatchers.Default
+    private var parentContext: CoroutineContext = parentContext
     @PublishedApi
     internal var eventScope: CoroutineScope = createScope(parentContext)
 
-    @PublishedApi
-    internal inline fun <reified E : Event> eventKey(): String {
-        return E::class.qualifiedName ?: E::class.java.name
+    public companion object {
+        public val global: EventBus = EventBus()
     }
 
     public inline fun <reified E : Event> addListener(listener: Listener<Event>): ListenerToken {
@@ -61,7 +61,7 @@ public object EventManger {
 
     public fun shutdown() {
         synchronized(scopeLock) {
-            eventScope.cancel("Event manager shutdown")
+            eventScope.cancel("Event bus shutdown")
             eventMap.clear()
             parentContext = Dispatchers.Default
             eventScope = createScope(parentContext)
@@ -74,12 +74,21 @@ public object EventManger {
             eventScope.launch {
                 runCatching { entry.listener.onMessage(event) }
                     .onFailure {
-                        logger.error(it) {
-                            "事件分发失败：event=$eventName，listener=${entry.token.id}"
+                        eventBusLogger.error(it) {
+                            "Event dispatch failed: event=$eventName listener=${entry.token.id}"
                         }
                     }
             }
         }
+    }
+
+    public inline fun <reified E : Event> listenerCount(): Int {
+        return eventMap[eventKey<E>()]?.size ?: 0
+    }
+
+    @PublishedApi
+    internal inline fun <reified E : Event> eventKey(): String {
+        return E::class.qualifiedName ?: E::class.java.name
     }
 
     private fun createScope(baseContext: CoroutineContext): CoroutineScope {
@@ -99,10 +108,14 @@ public interface Listener<in E : Event> {
 }
 
 @Suppress("UNCHECKED_CAST")
-public inline fun <reified E : Event> Listener<E>.register(): ListenerToken {
-    return EventManger.addListener<E>(this as Listener<Event>)
+public inline fun <reified E : Event> Listener<E>.register(
+    eventBus: EventBus = EventBus.global,
+): ListenerToken {
+    return eventBus.addListener<E>(this as Listener<Event>)
 }
 
-public inline fun <reified E : Event> E.broadcast() {
-    EventManger.broadcast<E>(this)
+public inline fun <reified E : Event> E.broadcast(
+    eventBus: EventBus = EventBus.global,
+) {
+    eventBus.broadcast<E>(this)
 }

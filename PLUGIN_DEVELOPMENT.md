@@ -1,15 +1,24 @@
 # Plugin Development Guide
 
 ## 1. Overview
-The main application loads plugin JAR files from the `plugins/` directory.
+The main application loads trusted in-process plugin JAR files from the `plugins/` directory.
 
-Plugins declare capabilities instead of a single type:
-- `DYNAMIC_SOURCE`: detects source updates such as dynamics or live-state changes on non-IM platforms and emits `SourceUpdateEvent`.
-- `MESSAGE_SINK`: consumes outgoing `MessageEvent` and `CommandResultEvent` for IM platforms.
-- `COMMAND_CONTRIBUTOR`: contributes command handlers to the main command registry.
-- `LINK_RESOLVER`: parses platform links and resolves them into dynamic payloads on demand.
+The plugin system is intentionally lightweight:
+- no sandbox or process isolation
+- no plugin dependency resolver
+- no hand-written capability list in `plugin.yml`
 
-This keeps platform adapters small: IM plugins convert incoming text to raw `CommandEvent`, while the main application owns command prefix parsing and permission checks.
+Capabilities are inferred at runtime from implemented interfaces:
+- `PUBLISHER_SOURCE`: implements `PublisherSourcePlugin`
+- `PUBLISHER_LOOKUP`: implements `PublisherLookupPlugin`
+- `PUBLISHER_FOLLOW`: implements `PublisherFollowPlugin`
+- `PUBLISHER_LOGIN`: implements `PublisherLoginProvider`
+- `MESSAGE_SINK`: implements `MessageSinkPlugin`
+- `COMMAND_CONTRIBUTOR`: implements `CommandContributor`
+- `LINK_RESOLVER`: implements `DynamicLinkResolver`
+- `CONFIGURABLE`: implements `ConfigurablePlugin`
+
+This keeps plugin descriptors as metadata only, and keeps behavior coupled to actual code contracts.
 
 ## 2. plugin.yml
 Each plugin JAR must contain `plugin.yml` in the root of JAR resources.
@@ -19,10 +28,9 @@ Required fields:
 - `name`: plugin display name.
 - `version`: plugin version.
 - `mainClass`: fully-qualified main class.
-- `capabilities`: one or more values from `DYNAMIC_SOURCE`, `MESSAGE_SINK`, `COMMAND_CONTRIBUTOR`.
+- `apiVersion`: exact core plugin API version. Current value: `3.0.0`.
 
 Optional fields:
-- `apiVersion`: plugin API version, defaults to `2.3.0`.
 - `description`
 - `author`
 
@@ -32,37 +40,58 @@ id: onebot-gateway
 name: OneBot Gateway Plugin
 version: 0.0.1
 mainClass: top.colter.dynamic.onebot.OneBotGatewayPlugin
-capabilities:
-  - MESSAGE_SINK
-apiVersion: 2.3.0
+apiVersion: 3.0.0
+description: OneBot message sink and command gateway
+author: dynamic-bot
 ```
 
 Version policy:
-- `apiVersion` must use semantic version format `major.minor.patch`.
-- Current core accepts `major=2` only.
+- `apiVersion` must exactly match the core `CORE_PLUGIN_API_VERSION`.
+- Official plugins and core are released together, so no compatibility shim is kept during development.
 
-## 3. Lifecycle
-All plugins implement `Plugin` lifecycle:
-1. `init()`
-2. `start()`
-3. `stop()`
-4. `cleanup()`
+## 3. Lifecycle And Context
+Every plugin implements `Plugin` directly or through one of the plugin extension interfaces.
+
+Lifecycle methods are suspend functions and default to no-op:
+1. `onLoad(context: PluginContext)`
+2. `onStart()`
+3. `onStop()`
+4. `onUnload()`
+
+`PluginContext` provides:
+- `pluginId`
+- `descriptor`
+- injectable `EventBus`
+- `ConfigService`
+- plugin-owned `CoroutineScope`
+- plugin-owned `TaskScheduler`
+
+Plugins should use the context instead of hard-coding their plugin id or directly depending on global services.
 
 Lifecycle requirements:
-- `start()` and `stop()` must be idempotent.
-- Exceptions in plugin logic must be handled and logged; do not crash the process.
-- `stop()`/`cleanup()` must release resources such as threads, timers, and IO handles.
+- `onStart()` and `onStop()` should be idempotent.
+- `onStop()`/`onUnload()` must release resources such as threads, timers, sockets, and file handles.
+- Long-running plugin work should run in the plugin scope or scheduler so the manager can drain or cancel it.
 
-## 4. Capability Contracts
-`DYNAMIC_SOURCE` plugins implement `DynamicSourcePlugin`. Platform source plugins that support user profile lookup, follow state, or login can implement `PlatformPublisherPlugin`.
+## 4. Extension Contracts
+Publisher/source plugins can implement only the interfaces they need:
+- `PublisherSourcePlugin`: receives subscription change events for its `platformId`.
+- `PublisherLookupPlugin`: fetches `PublisherInfo` by external user id.
+- `PublisherFollowPlugin`: checks/follows/unfollows publishers.
+- `PublisherLoginProvider`: exposes cookie or QR login methods.
 
-`MESSAGE_SINK` plugins implement `MessageSinkPlugin` and receive:
-- `onMessage(MessageEvent)` for rendered dynamic messages.
-- `onCommandResult(CommandResultEvent)` for command replies.
+Message sink plugins implement `MessageSinkPlugin`:
+- `platformId`: target platform id, for example `onebot`.
+- `supportedTargetKinds`: supported `TargetKind` values.
+- `listMessageTargets(kind)`: returns `MessageTargetCandidate(address: TargetAddress, name: String)`.
+- `onMessage(MessageEvent)`: sends rendered dynamic messages.
+- `onCommandResult(CommandResultEvent)`: sends command replies.
 
-Incoming IM text should be broadcast as `CommandEvent` with raw text and sender context. Do not parse the command prefix or decide admin permissions in the sink plugin.
+Incoming IM text should be broadcast as `CommandEvent` with raw text and a `CommandContext` based on `TargetAddress`. Sink plugins should not parse command prefixes or decide admin permissions.
 
-`COMMAND_CONTRIBUTOR` plugins implement `CommandContributor`; the manager registers contributed handlers under the plugin id and unregisters them on stop.
+Command plugins implement `CommandContributor`. The manager registers contributed handlers under the plugin id and unregisters them on stop or start rollback.
+
+Link resolver plugins implement `DynamicLinkResolver`. The main application asks active resolvers to parse and resolve platform dynamic links.
 
 ## 5. Command And Permission Model
 The main application owns command configuration:
@@ -70,7 +99,7 @@ The main application owns command configuration:
 - permission rules
 - command registry and dispatch
 
-Command handlers receive `CommandInvocation`, which already contains matched path, arguments, sender context, and resolved role. A handler should declare its minimum role in `CommandSpec.requiredRole`.
+Command handlers receive `CommandInvocation`, which contains matched path, arguments, sender id, target address, and resolved role. A handler should declare its minimum role in `CommandSpec.requiredRole`.
 
 Permission rules are configured in the main config, for example:
 ```yaml
@@ -78,18 +107,23 @@ command:
   prefix: /db
   permissions:
     - platform: onebot
+      chatType: GROUP
+      chatId: "100123"
       senderId: "123456"
       role: ADMIN
 ```
 
-`platform`, `chatId`, and `senderId` support `*` as a wildcard. `chatType` may be omitted to match all chat types.
+`platform`, `chatId`, and `senderId` support `*` as a wildcard. `chatType` may be omitted to match all target kinds.
 
 ## 6. Threading And Event Model
+- `EventBus` is injectable. `EventBus.global` exists only as a default convenience.
 - Event delivery is asynchronous.
-- `MESSAGE_SINK` handlers run with bounded concurrency.
+- Message sink handlers run with bounded concurrency.
 - Sinks start before sources so outputs are ready before source polling begins.
 - Sources stop before sinks during shutdown.
-- Plugins should avoid long blocking calls on default dispatchers; use dedicated IO dispatching if needed.
+- Before stop/unload completes, the manager removes the plugin from active dispatch and waits for in-flight callbacks up to the configured drain timeout.
+
+Plugins should avoid long blocking calls on default dispatchers; use their context scheduler or dedicated IO dispatching where needed.
 
 ## 7. Core Config Service
 Core provides YAML config service for plugins:
@@ -97,14 +131,15 @@ Core provides YAML config service for plugins:
 - first `loadOrCreate` will auto-generate file using defaults
 - plugin ID supports `[a-zA-Z0-9._-]` only
 
-Main API:
-- `DefaultConfigService.loadOrCreate<T>(pluginId) { DefaultConfig() }`
-- `DefaultConfigService.save(pluginId, configObj, ConfigClass::class)`
-- `DefaultConfigService.reload(pluginId, ConfigClass::class)`
-- `DefaultConfigService.exists(pluginId)`
+Use the `ConfigService` from `PluginContext`:
+- `context.configService.loadOrCreate<T>(pluginId) { DefaultConfig() }`
+- `context.configService.save(pluginId, configObj, ConfigClass::class)`
+- `context.configService.reload(pluginId, ConfigClass::class)`
+- `context.configService.exists(pluginId)`
 
 ## 8. Isolation And Observability
-- A single plugin failure should not affect other plugins.
+- Plugins are trusted JVM code running in-process.
+- A plugin failure should move that plugin to `FAILED` without crashing unrelated plugins.
 - Log with stable fields where possible: `pluginId`, `capabilities`, `state`, `eventId`, `action`.
 
 ## 9. Build And Deploy

@@ -1,6 +1,8 @@
 package top.colter.dynamic.core.link
 
+import top.colter.dynamic.core.data.PlatformId
 import top.colter.dynamic.core.data.SourceUpdate
+import top.colter.dynamic.core.plugin.Plugin
 
 public sealed interface ParsedLink {
     public val platformId: String
@@ -29,8 +31,8 @@ public sealed interface DynamicLinkResolution {
     ) : DynamicLinkResolution
 }
 
-public interface DynamicLinkResolver {
-    public val platformId: String
+public interface DynamicLinkResolver : Plugin {
+    public val platformId: PlatformId
 
     public suspend fun parseDynamicLink(inputUrl: String): ParsedDynamicLink?
 

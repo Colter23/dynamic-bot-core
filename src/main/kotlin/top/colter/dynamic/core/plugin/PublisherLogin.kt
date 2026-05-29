@@ -1,6 +1,10 @@
 package top.colter.dynamic.core.plugin
 
-public interface PublisherLoginProvider {
+import top.colter.dynamic.core.data.PlatformId
+
+public interface PublisherLoginProvider : Plugin {
+    public val platformId: PlatformId
+
     public val supportedLoginMethods: Set<PublisherLoginMethod>
         get() = emptySet()
 

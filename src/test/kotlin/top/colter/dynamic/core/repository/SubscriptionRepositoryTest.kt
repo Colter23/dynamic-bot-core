@@ -17,7 +17,7 @@ import top.colter.dynamic.core.data.SourceEventType
 import top.colter.dynamic.core.data.SubscriptionPolicy
 import top.colter.dynamic.core.data.TargetKind
 import top.colter.dynamic.core.data.UpdateSelector
-import top.colter.dynamic.core.event.EventManger
+import top.colter.dynamic.core.event.EventBus
 import top.colter.dynamic.core.event.Listener
 import top.colter.dynamic.core.event.SubscriptionChangedEvent
 import top.colter.dynamic.core.event.SubscriptionChangeType
@@ -31,7 +31,7 @@ class SubscriptionRepositoryTest {
 
     @AfterTest
     fun cleanup() {
-        EventManger.shutdown()
+        EventBus.global.shutdown()
     }
 
     @Test

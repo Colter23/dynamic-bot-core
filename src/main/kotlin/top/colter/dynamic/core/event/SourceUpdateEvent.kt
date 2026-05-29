@@ -8,4 +8,6 @@ public class SourceUpdateEvent(
     public val targetOverride: Subscriber? = null,
     public val label: String? = null,
     public val update: SourceUpdate,
-) : AbstractEvent(source)
+) : Event {
+    public val source: String = source
+}

@@ -1,11 +1,5 @@
 package top.colter.dynamic.core.data
 
-public enum class ChatType {
-    GROUP,
-    PRIVATE,
-    CHANNEL,
-}
-
 public enum class CommandRole(public val level: Int) {
     USER(0),
     ADMIN(100),
@@ -17,18 +11,76 @@ public enum class CommandRole(public val level: Int) {
 }
 
 public data class CommandContext(
-    val platform: String,
-    val chatType: ChatType,
-    val chatId: String,
+    val target: TargetAddress,
     val senderId: String,
-)
+) {
+    public val platform: String
+        get() = target.platformId.value
+
+    public val chatType: TargetKind
+        get() = target.kind
+
+    public val chatId: String
+        get() = target.externalId
+
+    public companion object {
+        public fun of(
+            platform: String,
+            kind: TargetKind,
+            externalId: String,
+            senderId: String,
+            scopeId: String? = null,
+            threadId: String? = null,
+            accountId: String? = null,
+        ): CommandContext = CommandContext(
+            target = TargetAddress.of(
+                platformId = platform,
+                kind = kind,
+                externalId = externalId,
+                scopeId = scopeId,
+                threadId = threadId,
+                accountId = accountId,
+            ),
+            senderId = senderId,
+        )
+    }
+}
 
 public data class CommandTarget(
-    val platform: String,
-    val chatType: ChatType,
-    val chatId: String,
+    val address: TargetAddress,
     val senderId: String? = null,
-)
+) {
+    public val platform: String
+        get() = address.platformId.value
+
+    public val chatType: TargetKind
+        get() = address.kind
+
+    public val chatId: String
+        get() = address.externalId
+
+    public companion object {
+        public fun of(
+            platform: String,
+            kind: TargetKind,
+            externalId: String,
+            senderId: String? = null,
+            scopeId: String? = null,
+            threadId: String? = null,
+            accountId: String? = null,
+        ): CommandTarget = CommandTarget(
+            address = TargetAddress.of(
+                platformId = platform,
+                kind = kind,
+                externalId = externalId,
+                scopeId = scopeId,
+                threadId = threadId,
+                accountId = accountId,
+            ),
+            senderId = senderId,
+        )
+    }
+}
 
 public enum class CommandStatus {
     SUCCESS,

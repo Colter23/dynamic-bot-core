@@ -5,4 +5,6 @@ import top.colter.dynamic.core.data.Message
 public class MessageEvent(
     source: String,
     public val message: Message
-) :AbstractEvent(source)
+) : Event {
+    public val source: String = source
+}

@@ -20,7 +20,8 @@ class EventManagerTest {
     @Test
     fun registerBroadcastAndRemoveShouldWork() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        EventManger.configureScope(scope)
+        val eventBus = EventBus()
+        eventBus.configureScope(scope)
 
         val received = CompletableDeferred<String>()
         val listener = object : Listener<TestEvent> {
@@ -29,21 +30,22 @@ class EventManagerTest {
             }
         }
 
-        val token = listener.register<TestEvent>()
-        TestEvent("ok").broadcast()
+        val token = listener.register<TestEvent>(eventBus)
+        TestEvent("ok").broadcast(eventBus)
         assertEquals("ok", received.await())
 
-        assertTrue(EventManger.removeListener(token))
-        assertFalse(EventManger.removeListener(token))
+        assertTrue(eventBus.removeListener(token))
+        assertFalse(eventBus.removeListener(token))
 
         scope.cancel()
-        EventManger.shutdown()
+        eventBus.shutdown()
     }
 
     @Test
     fun concurrentRegisterAndBroadcastShouldNotLoseAllEvents() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        EventManger.configureScope(scope)
+        val eventBus = EventBus()
+        eventBus.configureScope(scope)
 
         val count = java.util.concurrent.atomic.AtomicInteger(0)
         val jobs = (1..20).map {
@@ -53,17 +55,17 @@ class EventManagerTest {
                         count.incrementAndGet()
                     }
                 }
-                listener.register<TestEvent>()
+                listener.register<TestEvent>(eventBus)
             }
         }
         jobs.forEach { it.join() }
 
-        TestEvent("batch").broadcast()
+        TestEvent("batch").broadcast(eventBus)
         delay(200)
 
         assertTrue(count.get() >= 20)
 
         scope.cancel()
-        EventManger.shutdown()
+        eventBus.shutdown()
     }
 }

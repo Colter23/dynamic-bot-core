@@ -2,7 +2,6 @@ package top.colter.dynamic.core.plugin
 
 import java.net.URL
 import java.net.URLClassLoader
-import java.util.concurrent.ConcurrentHashMap
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -28,50 +27,36 @@ class PluginManagerReloadTest {
         val manager = PluginManager(pluginDirPath = createTempDirectory("plugin-manager-reload-failed").toString())
         val plugin = TrackingPlugin()
         val classLoader = TrackingClassLoader()
-        pluginMap(manager)["failed-plugin"] = PluginInfo(
+        manager.registerPluginForTest(
             descriptor = PluginDescriptor(
                 id = "failed-plugin",
                 name = "Failed Plugin",
                 version = "0.0.1",
                 mainClass = TrackingPlugin::class.java.name,
-                capabilities = emptySet(),
             ),
-            state = PluginState.FAILED,
             instance = plugin,
+            capabilities = setOf(PluginCapability.COMMAND_CONTRIBUTOR),
+            state = PluginState.FAILED,
             classLoader = classLoader,
-            sourceJarPath = "",
         )
 
         assertTrue(manager.unloadPlugin("failed-plugin"))
 
         assertEquals(0, plugin.stopCalls)
-        assertEquals(1, plugin.cleanupCalls)
+        assertEquals(1, plugin.unloadCalls)
         assertTrue(classLoader.closed)
-    }
-
-    @Suppress("UNCHECKED_CAST")
-    private fun pluginMap(manager: PluginManager): ConcurrentHashMap<String, PluginInfo> {
-        val field = PluginManager::class.java.getDeclaredField("plugins")
-        field.isAccessible = true
-        return field.get(manager) as ConcurrentHashMap<String, PluginInfo>
     }
 
     private class TrackingPlugin : Plugin {
         var stopCalls = 0
-        var cleanupCalls = 0
+        var unloadCalls = 0
 
-        override fun init() {
-        }
-
-        override fun start() {
-        }
-
-        override fun stop() {
+        override suspend fun onStop() {
             stopCalls += 1
         }
 
-        override fun cleanup() {
-            cleanupCalls += 1
+        override suspend fun onUnload() {
+            unloadCalls += 1
         }
     }
 
