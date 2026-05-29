@@ -1,5 +1,6 @@
 package top.colter.dynamic.core.repository
 
+import kotlin.time.Instant
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
@@ -13,15 +14,35 @@ import top.colter.dynamic.core.data.Message
 import top.colter.dynamic.core.data.MessageDelivery
 import top.colter.dynamic.core.data.PlatformId
 import top.colter.dynamic.core.data.TargetAddress
+import top.colter.dynamic.core.plugin.MessageDeliveryRequest
 import top.colter.dynamic.core.table.MessageDeliveryTable
+import top.colter.dynamic.core.table.MessageOutboxTable
 import top.colter.dynamic.core.tools.nowInstant
 
+public data class MessageEnqueueResult(
+    val message: Message,
+    val createdMessage: Boolean,
+    val newDeliveries: List<MessageDelivery>,
+    val existingDeliveries: List<MessageDelivery>,
+) {
+    public val hasNewDeliveries: Boolean
+        get() = newDeliveries.isNotEmpty()
+}
+
 public object MessageDeliveryRepository {
-    public fun createPending(message: Message): List<MessageDelivery> {
-        return transaction {
+    public fun enqueue(message: Message): MessageEnqueueResult {
+        val insertedTargetKeys = linkedSetOf<String>()
+        val createdMessage = transaction {
+            val now = nowInstant()
+            val messageInserted = MessageOutboxTable.insertIgnore {
+                it[messageId] = message.id
+                it[MessageOutboxTable.message] = message
+                it[createdAt] = now
+                it[updatedAt] = now
+            }.insertedCount > 0
+
             message.targets.forEach { target ->
-                MessageDeliveryTable.insertIgnore {
-                    val now = nowInstant()
+                val inserted = MessageDeliveryTable.insertIgnore {
                     it[messageId] = message.id
                     it[sourceUpdateKey] = message.sourceUpdateKey
                     it[renderVariant] = message.renderVariant
@@ -30,20 +51,140 @@ public object MessageDeliveryRepository {
                     it[attempts] = 0
                     it[sinkMessageId] = null
                     it[lastError] = null
+                    it[nextAttemptAt] = now
+                    it[lockedUntil] = null
                     it[createdAt] = now
+                    it[updatedAt] = now
+                }.insertedCount > 0
+                if (inserted) insertedTargetKeys += target.stableValue()
+            }
+
+            messageInserted
+        }
+
+        val deliveries = findByMessageId(message.id)
+        val (newDeliveries, existingDeliveries) = deliveries.partition { it.target.stableValue() in insertedTargetKeys }
+        return MessageEnqueueResult(
+            message = message,
+            createdMessage = createdMessage,
+            newDeliveries = newDeliveries,
+            existingDeliveries = existingDeliveries,
+        )
+    }
+
+    public fun createPending(message: Message): List<MessageDelivery> {
+        return enqueue(message).newDeliveries
+    }
+
+    public fun claimDue(
+        nowEpochSeconds: Long,
+        limit: Int,
+        lockTtlMs: Long,
+    ): List<MessageDeliveryRequest> {
+        if (limit <= 0) return emptyList()
+        val now = Instant.fromEpochSeconds(nowEpochSeconds)
+        val lockedUntil = Instant.fromEpochMilliseconds(
+            nowEpochSeconds * 1000 + lockTtlMs.coerceAtLeast(1),
+        )
+
+        val claimedIds = transaction {
+            val candidates = MessageDeliveryTable
+                .selectAll()
+                .where { MessageDeliveryTable.status eq DeliveryStatus.PENDING }
+                .map { it.toMessageDelivery() }
+                .filter { delivery ->
+                    val next = delivery.nextAttemptAtEpochSeconds
+                    next == null || next <= nowEpochSeconds
+                }
+                .sortedWith(compareBy<MessageDelivery> { it.nextAttemptAtEpochSeconds ?: 0 }.thenBy { it.id })
+                .take(limit)
+
+            candidates.mapNotNull { delivery ->
+                val updated = MessageDeliveryTable.update({
+                    (MessageDeliveryTable.id eq delivery.id) and
+                        (MessageDeliveryTable.status eq DeliveryStatus.PENDING)
+                }) {
+                    it[status] = DeliveryStatus.SENDING
+                    it[attempts] = delivery.attempts + 1
+                    it[MessageDeliveryTable.lockedUntil] = lockedUntil
+                    it[nextAttemptAt] = null
+                    it[updatedAt] = now
+                } > 0
+                delivery.id.takeIf { updated }
+            }
+        }
+
+        return findRequestsByDeliveryIds(claimedIds)
+    }
+
+    public fun markSendingExpired(nowEpochSeconds: Long): Int {
+        val expiredIds = transaction {
+            MessageDeliveryTable
+                .selectAll()
+                .where { MessageDeliveryTable.status eq DeliveryStatus.SENDING }
+                .map { it.toMessageDelivery() }
+                .filter { delivery ->
+                    val lockedUntil = delivery.lockedUntilEpochSeconds
+                    lockedUntil != null && lockedUntil <= nowEpochSeconds
+                }
+                .map { it.id }
+        }
+        if (expiredIds.isEmpty()) return 0
+        val now = nowInstant()
+        return transaction {
+            expiredIds.sumOf { deliveryId ->
+                MessageDeliveryTable.update({ MessageDeliveryTable.id eq deliveryId }) {
+                    it[status] = DeliveryStatus.PENDING
+                    it[lockedUntil] = null
                     it[updatedAt] = now
                 }
             }
-            findByMessageIdInCurrentTransaction(message.id)
+        }
+    }
+
+    public fun markSent(deliveryId: Int, sinkMessageId: String? = null): Boolean {
+        return transaction {
+            MessageDeliveryTable.update({ MessageDeliveryTable.id eq deliveryId }) {
+                it[status] = DeliveryStatus.SENT
+                it[MessageDeliveryTable.sinkMessageId] = sinkMessageId
+                it[lastError] = null
+                it[nextAttemptAt] = null
+                it[lockedUntil] = null
+                it[updatedAt] = nowInstant()
+            } > 0
+        }
+    }
+
+    public fun markRetry(deliveryId: Int, error: String?, nextAttemptAtEpochSeconds: Long): Boolean {
+        return transaction {
+            MessageDeliveryTable.update({ MessageDeliveryTable.id eq deliveryId }) {
+                it[status] = DeliveryStatus.PENDING
+                it[lastError] = error?.take(500)
+                it[MessageDeliveryTable.nextAttemptAt] = Instant.fromEpochSeconds(nextAttemptAtEpochSeconds)
+                it[lockedUntil] = null
+                it[updatedAt] = nowInstant()
+            } > 0
+        }
+    }
+
+    public fun markFailed(deliveryId: Int, error: String?): Boolean {
+        return transaction {
+            MessageDeliveryTable.update({ MessageDeliveryTable.id eq deliveryId }) {
+                it[status] = DeliveryStatus.FAILED
+                it[lastError] = error?.take(500)
+                it[nextAttemptAt] = null
+                it[lockedUntil] = null
+                it[updatedAt] = nowInstant()
+            } > 0
         }
     }
 
     public fun markSent(messageId: String, target: TargetAddress, sinkMessageId: String? = null): Boolean {
-        return updateStatus(messageId, target, DeliveryStatus.SENT, null, sinkMessageId)
+        return updateLegacyTerminalStatus(messageId, target, DeliveryStatus.SENT, null, sinkMessageId)
     }
 
     public fun markFailed(messageId: String, target: TargetAddress, error: String?): Boolean {
-        return updateStatus(messageId, target, DeliveryStatus.FAILED, error?.take(500), null)
+        return updateLegacyTerminalStatus(messageId, target, DeliveryStatus.FAILED, error?.take(500), null)
     }
 
     public fun countByStatus(status: DeliveryStatus): Long {
@@ -52,11 +193,21 @@ public object MessageDeliveryRepository {
         }
     }
 
+    public fun findMessage(messageId: String): Message? {
+        return transaction {
+            MessageOutboxTable
+                .selectAll()
+                .where { MessageOutboxTable.messageId eq messageId }
+                .firstOrNull()
+                ?.get(MessageOutboxTable.message)
+        }
+    }
+
     public fun findByMessageId(messageId: String): List<MessageDelivery> {
         return transaction { findByMessageIdInCurrentTransaction(messageId) }
     }
 
-    private fun updateStatus(
+    private fun updateLegacyTerminalStatus(
         messageId: String,
         target: TargetAddress,
         status: DeliveryStatus,
@@ -77,8 +228,30 @@ public object MessageDeliveryRepository {
                 it[attempts] = currentAttempts + 1
                 it[MessageDeliveryTable.sinkMessageId] = sinkMessageId
                 it[lastError] = error
+                it[nextAttemptAt] = null
+                it[lockedUntil] = null
                 it[updatedAt] = nowInstant()
             } > 0
+        }
+    }
+
+    private fun findRequestsByDeliveryIds(deliveryIds: List<Int>): List<MessageDeliveryRequest> {
+        if (deliveryIds.isEmpty()) return emptyList()
+        val requestedIds = deliveryIds.toSet()
+        return transaction {
+            val deliveries = MessageDeliveryTable
+                .selectAll()
+                .map { it.toMessageDelivery() }
+                .filter { it.id in requestedIds }
+                .sortedBy { deliveryIds.indexOf(it.id) }
+            val messagesById = MessageOutboxTable
+                .selectAll()
+                .associate { it[MessageOutboxTable.messageId] to it[MessageOutboxTable.message] }
+            deliveries.mapNotNull { delivery ->
+                messagesById[delivery.messageId]?.let { message ->
+                    MessageDeliveryRequest(delivery = delivery, message = message.copy(targets = listOf(delivery.target)))
+                }
+            }
         }
     }
 
@@ -122,6 +295,8 @@ public fun ResultRow.toMessageDelivery(): MessageDelivery = MessageDelivery(
     attempts = this[MessageDeliveryTable.attempts],
     sinkMessageId = this[MessageDeliveryTable.sinkMessageId],
     lastError = this[MessageDeliveryTable.lastError],
+    nextAttemptAtEpochSeconds = this[MessageDeliveryTable.nextAttemptAt]?.epochSeconds,
+    lockedUntilEpochSeconds = this[MessageDeliveryTable.lockedUntil]?.epochSeconds,
     createdAtEpochSeconds = this[MessageDeliveryTable.createdAt].epochSeconds,
     updatedAtEpochSeconds = this[MessageDeliveryTable.updatedAt].epochSeconds,
 )

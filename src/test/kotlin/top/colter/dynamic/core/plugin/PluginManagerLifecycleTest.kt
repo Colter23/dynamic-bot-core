@@ -10,6 +10,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -33,6 +34,8 @@ import top.colter.dynamic.core.data.TargetAddress
 import top.colter.dynamic.core.data.TargetKind
 import top.colter.dynamic.core.event.EventBus
 import top.colter.dynamic.core.event.MessageEvent
+import top.colter.dynamic.core.event.SourceUpdatePublishResult
+import top.colter.dynamic.core.event.SourceUpdatePublisher
 import top.colter.dynamic.core.event.SubscriptionChangedEvent
 
 class PluginManagerLifecycleTest {
@@ -46,7 +49,8 @@ class PluginManagerLifecycleTest {
     fun loadShouldInferCapabilitiesAndPassPluginContext() {
         val pluginDir = createTempDirectory("plugin-manager-capability").toFile()
         val eventBus = EventBus()
-        val manager = PluginManager(pluginDirPath = pluginDir.path, eventBus = eventBus)
+        val publisher = SourceUpdatePublisher { SourceUpdatePublishResult.ignored("test") }
+        val manager = PluginManager(pluginDirPath = pluginDir.path, eventBus = eventBus, sourceUpdatePublisher = publisher)
         createPluginJar(
             pluginDir = pluginDir,
             id = "sink-plugin",
@@ -60,6 +64,7 @@ class PluginManagerLifecycleTest {
         assertEquals(listOf("load:sink-plugin"), LifecycleRecordingPlugin.calls)
         assertEquals("sink-plugin", LifecycleRecordingPlugin.loadedContextPluginId)
         assertEquals(CORE_PLUGIN_API_VERSION, LifecycleRecordingPlugin.loadedContextApiVersion)
+        assertSame(publisher, LifecycleRecordingPlugin.loadedSourceUpdatePublisher)
 
         val loaded = manager.getAllPlugins().single()
         assertEquals(setOf(PluginCapability.MESSAGE_SINK), loaded.capabilities)
@@ -88,7 +93,7 @@ class PluginManagerLifecycleTest {
         val result = manager.loadAllPlugins()
 
         assertTrue(result.loadedPlugins.isEmpty())
-        assertTrue(result.failedPlugins.getValue("old-api").contains("Unsupported apiVersion=2.3.0"))
+        assertTrue(result.failedPlugins.getValue("old-api").contains("不支持的 apiVersion=2.3.0"))
     }
 
     @Test
@@ -111,7 +116,7 @@ class PluginManagerLifecycleTest {
         val result = manager.loadAllPlugins()
 
         assertTrue(result.loadedPlugins.isEmpty())
-        assertEquals("Duplicated plugin id: duplicate", result.failedPlugins["duplicate"])
+        assertEquals("插件 ID 重复：duplicate", result.failedPlugins["duplicate"])
         assertTrue(LifecycleRecordingPlugin.calls.isEmpty())
     }
 
@@ -270,10 +275,11 @@ class PluginManagerLifecycleTest {
         val release: CompletableDeferred<Unit> = CompletableDeferred()
         var completed: Boolean = false
 
-        override suspend fun onMessage(event: MessageEvent) {
+        override suspend fun sendMessage(request: MessageDeliveryRequest): MessageSendResult {
             started.complete(Unit)
             release.await()
             completed = true
+            return MessageSendResult.sent()
         }
     }
 }
@@ -285,6 +291,7 @@ class LifecycleRecordingPlugin : MessageSinkPlugin {
         calls += "load:${context.pluginId}"
         loadedContextPluginId = context.pluginId
         loadedContextApiVersion = context.descriptor.apiVersion
+        loadedSourceUpdatePublisher = context.sourceUpdatePublisher
     }
 
     override suspend fun onStart() {
@@ -303,11 +310,13 @@ class LifecycleRecordingPlugin : MessageSinkPlugin {
         val calls: MutableList<String> = mutableListOf()
         var loadedContextPluginId: String? = null
         var loadedContextApiVersion: String? = null
+        var loadedSourceUpdatePublisher: SourceUpdatePublisher? = null
 
         fun reset() {
             calls.clear()
             loadedContextPluginId = null
             loadedContextApiVersion = null
+            loadedSourceUpdatePublisher = null
         }
     }
 }

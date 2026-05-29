@@ -1,151 +1,114 @@
-# Plugin Development Guide
+# 插件开发指南
 
-## 1. Overview
-The main application loads trusted in-process plugin JAR files from the `plugins/` directory.
+主项目会从 `plugins/` 目录加载受信任的 JVM 插件 JAR。插件运行在主进程内，没有沙箱和依赖解析器；当前仍处于开发期，core 插件 API 必须精确匹配 `CORE_PLUGIN_API_VERSION`。
 
-The plugin system is intentionally lightweight:
-- no sandbox or process isolation
-- no plugin dependency resolver
-- no hand-written capability list in `plugin.yml`
+## plugin.yml
 
-Capabilities are inferred at runtime from implemented interfaces:
-- `PUBLISHER_SOURCE`: implements `PublisherSourcePlugin`
-- `PUBLISHER_LOOKUP`: implements `PublisherLookupPlugin`
-- `PUBLISHER_FOLLOW`: implements `PublisherFollowPlugin`
-- `PUBLISHER_LOGIN`: implements `PublisherLoginProvider`
-- `MESSAGE_SINK`: implements `MessageSinkPlugin`
-- `COMMAND_CONTRIBUTOR`: implements `CommandContributor`
-- `LINK_RESOLVER`: implements `DynamicLinkResolver`
-- `CONFIGURABLE`: implements `ConfigurablePlugin`
+插件 JAR 根目录必须包含 `plugin.yml`：
 
-This keeps plugin descriptors as metadata only, and keeps behavior coupled to actual code contracts.
-
-## 2. plugin.yml
-Each plugin JAR must contain `plugin.yml` in the root of JAR resources.
-
-Required fields:
-- `id`: unique plugin id.
-- `name`: plugin display name.
-- `version`: plugin version.
-- `mainClass`: fully-qualified main class.
-- `apiVersion`: exact core plugin API version. Current value: `3.0.0`.
-
-Optional fields:
-- `description`
-- `author`
-
-Example:
 ```yaml
 id: onebot-gateway
-name: OneBot Gateway Plugin
+name: OneBot 网关插件
 version: 0.0.1
 mainClass: top.colter.dynamic.onebot.OneBotGatewayPlugin
 apiVersion: 3.0.0
-description: OneBot message sink and command gateway
+description: 通过 OneBot 发送消息并接收命令。
 author: dynamic-bot
 ```
 
-Version policy:
-- `apiVersion` must exactly match the core `CORE_PLUGIN_API_VERSION`.
-- Official plugins and core are released together, so no compatibility shim is kept during development.
+能力由实现的接口推导，不需要在描述文件中声明。
 
-## 3. Lifecycle And Context
-Every plugin implements `Plugin` directly or through one of the plugin extension interfaces.
+## 生命周期
 
-Lifecycle methods are suspend functions and default to no-op:
+所有插件实现 `Plugin` 或扩展接口：
+
 1. `onLoad(context: PluginContext)`
 2. `onStart()`
 3. `onStop()`
 4. `onUnload()`
 
-`PluginContext` provides:
-- `pluginId`
-- `descriptor`
-- injectable `EventBus`
-- `ConfigService`
-- plugin-owned `CoroutineScope`
-- plugin-owned `TaskScheduler`
+`PluginContext` 提供：
 
-Plugins should use the context instead of hard-coding their plugin id or directly depending on global services.
+- `pluginId` 和 `descriptor`
+- `eventBus`
+- `configService`
+- 插件专属 `CoroutineScope`
+- 插件专属 `TaskScheduler`
+- `sourceUpdatePublisher`
 
-Lifecycle requirements:
-- `onStart()` and `onStop()` should be idempotent.
-- `onStop()`/`onUnload()` must release resources such as threads, timers, sockets, and file handles.
-- Long-running plugin work should run in the plugin scope or scheduler so the manager can drain or cancel it.
+插件应把定时任务、网络连接和长时间工作挂到 context 提供的 scope 或 scheduler 上，便于主项目停止和重载。
 
-## 4. Extension Contracts
-Publisher/source plugins can implement only the interfaces they need:
-- `PublisherSourcePlugin`: receives subscription change events for its `platformId`.
-- `PublisherLookupPlugin`: fetches `PublisherInfo` by external user id.
-- `PublisherFollowPlugin`: checks/follows/unfollows publishers.
-- `PublisherLoginProvider`: exposes cookie or QR login methods.
+## 来源插件
 
-Message sink plugins implement `MessageSinkPlugin`:
-- `platformId`: target platform id, for example `onebot`.
-- `supportedTargetKinds`: supported `TargetKind` values.
-- `listMessageTargets(kind)`: returns `MessageTargetCandidate(address: TargetAddress, name: String)`.
-- `onMessage(MessageEvent)`: sends rendered dynamic messages.
-- `onCommandResult(CommandResultEvent)`: sends command replies.
+来源插件实现 `PublisherSourcePlugin`，并通过 `context.sourceUpdatePublisher.publish(...)` 把平台动态交给主项目：
 
-Incoming IM text should be broadcast as `CommandEvent` with raw text and a `CommandContext` based on `TargetAddress`. Sink plugins should not parse command prefixes or decide admin permissions.
-
-Command plugins implement `CommandContributor`. The manager registers contributed handlers under the plugin id and unregisters them on stop or start rollback.
-
-Link resolver plugins implement `DynamicLinkResolver`. The main application asks active resolvers to parse and resolve platform dynamic links.
-
-## 5. Command And Permission Model
-The main application owns command configuration:
-- command prefix
-- permission rules
-- command registry and dispatch
-
-命令处理器接收 `CommandInvocation`，其中包含匹配路径、参数、发送者 ID、目标地址和已解析角色。处理器应在 `CommandSpec.requiredRole` 声明最低角色。
-
-权限规则在主配置中声明，例如：
-```yaml
-command:
-  prefix: /db
-  permissions:
-    - platformId: onebot
-      targetKind: GROUP
-      targetId: "100123"
-      scopeId: "*"
-      threadId: "*"
-      accountId: "*"
-      senderId: "123456"
-      role: ADMIN
+```kotlin
+val result = context.sourceUpdatePublisher.publish(
+    SourceUpdatePublishRequest(
+        sourcePlugin = context.pluginId,
+        update = update,
+    )
+)
+if (result.accepted) {
+    // 推进平台游标或保存直播状态
+}
 ```
 
-`platformId`、`targetId`、`scopeId`、`threadId`、`accountId` 和 `senderId` 支持 `*` 通配；`targetKind` 可省略以匹配所有目标类型。
+返回状态：
 
-## 6. Threading And Event Model
-- `EventBus` 必须显式注入，不提供全局默认总线。
-- 事件分发是异步的。
-- 消息后端处理器使用有界并发。
-- 后端先于来源插件启动，确保来源轮询开始前输出端已经就绪。
-- 关闭时来源插件先于后端停止。
-- stop/unload 完成前，管理器会先将插件移出 active 集合，并在配置的 drain 超时时间内等待未完成回调。
+- `ENQUEUED`：主项目已创建新投递。
+- `DUPLICATE`：主项目已见过该消息，不需要重复发送。
+- `IGNORED`：没有可投递目标、被过滤或消息为空。
+- `FAILED`：主项目未能可靠接收，来源插件不应推进游标。
 
-插件应避免在默认调度器上执行长时间阻塞调用；需要定时任务时使用 `PluginContext.taskScheduler`。
+旧的直接 `eventBus.broadcast(SourceUpdateEvent(...))` 只保留为测试/兼容辅助，不作为可靠主链入口。
 
-## 7. Core Config Service
-core 为插件提供 YAML 配置服务：
-- 配置路径：`config/<pluginId>.yml`
-- 首次 `loadOrCreate` 会按默认值自动生成文件
-- 插件 ID 仅支持 `[a-zA-Z0-9._-]`
+## 消息出口插件
 
-请使用 `PluginContext` 提供的 `ConfigService`：
-- `context.configService.loadOrCreate<T>(pluginId) { DefaultConfig() }`
-- `context.configService.save(pluginId, configObj)`
-- `context.configService.reload(pluginId, ConfigClass::class)`
-- `context.configService.exists(pluginId)`
+消息出口插件实现 `MessageSinkPlugin`。主项目会把每个目标拆成独立 `MessageDeliveryRequest`，并只路由到唯一匹配的 active sink：
 
-## 8. Isolation And Observability
-- Plugins are trusted JVM code running in-process.
-- A plugin failure should move that plugin to `FAILED` without crashing unrelated plugins.
-- Log with stable fields where possible: `pluginId`, `capabilities`, `state`, `eventId`, `action`.
+```kotlin
+override suspend fun sendMessage(request: MessageDeliveryRequest): MessageSendResult {
+    return runCatching {
+        // request.target 是本次投递的唯一目标
+        // request.message.batches 是需要发送的消息链
+        MessageSendResult.sent()
+    }.getOrElse {
+        MessageSendResult.failed(it.message ?: "消息发送失败")
+    }
+}
+```
 
-## 9. Build And Deploy
-1. Build plugin as JAR.
-2. Copy JAR into main-app `plugins/` directory.
-3. Start main-app; it scans and loads all plugins automatically.
+发送结果：
+
+- `MessageSendResult.Sent(sinkMessageId)`：主项目标记 delivery 为 `SENT`。
+- `MessageSendResult.Failed(reason, retryable = true)`：主项目按投递配置重试。
+- `MessageSendResult.Failed(reason, retryable = false)`：主项目直接标记为终态失败。
+
+出口插件不再直接调用 `MessageDeliveryRepository`。
+
+命令回复使用 `sendCommandResult(CommandResultSendRequest)`，目前不进入持久化 outbox，但使用同一目标路由规则。
+
+## 其他扩展接口
+
+- `PublisherLookupPlugin`：按平台外部 ID 获取发布者信息。
+- `PublisherFollowPlugin`：查询、关注、取消关注发布者。
+- `PublisherLoginProvider`：提供 Cookie 或二维码登录。
+- `DynamicLinkResolver`：解析并获取平台动态链接。
+- `CommandContributor`：贡献命令处理器。
+- `ConfigurablePlugin`：暴露配置表单和配置应用逻辑。
+
+## 配置
+
+插件使用 `context.configService` 读写 `config/<pluginId>.yml`：
+
+```kotlin
+val config = context.configService.loadOrCreate(pluginId) { MyConfig() }
+context.configService.save(pluginId, config)
+```
+
+配置表单字段、校验错误和用户可见提示应使用中文。
+
+## 构建
+
+官方插件项目提供 `fatJar` 任务。构建后把 JAR 放入主项目运行目录的 `plugins/`，启动主项目即可加载。

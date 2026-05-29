@@ -2,12 +2,17 @@ package top.colter.dynamic.core.plugin
 
 import kotlinx.coroutines.CoroutineScope
 import top.colter.dynamic.core.config.ConfigService
+import top.colter.dynamic.core.data.CommandTarget
+import top.colter.dynamic.core.data.Message
+import top.colter.dynamic.core.data.MessageBatch
+import top.colter.dynamic.core.data.MessageDelivery
 import top.colter.dynamic.core.data.TargetKind
 import top.colter.dynamic.core.data.PlatformId
 import top.colter.dynamic.core.data.TargetAddress
 import top.colter.dynamic.core.event.CommandResultEvent
 import top.colter.dynamic.core.event.EventBus
 import top.colter.dynamic.core.event.MessageEvent
+import top.colter.dynamic.core.event.SourceUpdatePublisher
 import top.colter.dynamic.core.event.SubscriptionChangedEvent
 import top.colter.dynamic.core.task.TaskScheduler
 
@@ -15,6 +20,39 @@ public data class MessageTargetCandidate(
     val address: TargetAddress,
     val name: String,
 )
+
+public data class MessageDeliveryRequest(
+    val delivery: MessageDelivery,
+    val message: Message,
+) {
+    public val target: TargetAddress
+        get() = delivery.target
+
+    public val batches: List<MessageBatch>
+        get() = message.batches
+}
+
+public data class CommandResultSendRequest(
+    val target: CommandTarget,
+    val chain: List<MessageBatch>,
+    val inReplyTo: String,
+)
+
+public sealed interface MessageSendResult {
+    public data class Sent(
+        val sinkMessageId: String? = null,
+    ) : MessageSendResult
+
+    public data class Failed(
+        val reason: String,
+        val retryable: Boolean = true,
+    ) : MessageSendResult
+
+    public companion object {
+        public fun sent(sinkMessageId: String? = null): MessageSendResult = Sent(sinkMessageId)
+        public fun failed(reason: String, retryable: Boolean = true): MessageSendResult = Failed(reason, retryable)
+    }
+}
 
 public interface Plugin {
     public suspend fun onLoad(context: PluginContext) {}
@@ -30,6 +68,7 @@ public data class PluginContext(
     val configService: ConfigService,
     val scope: CoroutineScope,
     val taskScheduler: TaskScheduler,
+    val sourceUpdatePublisher: SourceUpdatePublisher,
 )
 
 public interface PublisherSourcePlugin : Plugin {
@@ -44,9 +83,9 @@ public interface MessageSinkPlugin : Plugin {
     public val supportedTargetKinds: Set<TargetKind>
         get() = emptySet()
 
-    public suspend fun onMessage(event: MessageEvent) {}
+    public suspend fun sendMessage(request: MessageDeliveryRequest): MessageSendResult = MessageSendResult.sent()
 
-    public suspend fun onCommandResult(event: CommandResultEvent) {}
+    public suspend fun sendCommandResult(request: CommandResultSendRequest): MessageSendResult = MessageSendResult.sent()
 
     public suspend fun listMessageTargets(kind: TargetKind? = null): List<MessageTargetCandidate> = emptyList()
 }

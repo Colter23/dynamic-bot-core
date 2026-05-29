@@ -10,12 +10,15 @@ public data class MessageDelivery(
     val attempts: Int,
     val sinkMessageId: String? = null,
     val lastError: String? = null,
+    val nextAttemptAtEpochSeconds: Long? = null,
+    val lockedUntilEpochSeconds: Long? = null,
     val createdAtEpochSeconds: Long,
     val updatedAtEpochSeconds: Long,
 )
 
 public enum class DeliveryStatus {
     PENDING,
+    SENDING,
     SENT,
     FAILED,
 }

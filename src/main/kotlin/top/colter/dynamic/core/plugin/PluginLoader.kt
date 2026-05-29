@@ -14,7 +14,7 @@ public class PluginLoader {
         try {
             val pluginClass = classLoader.loadClass(descriptor.mainClass)
             val instance = pluginClass.getDeclaredConstructor().newInstance() as? Plugin
-                ?: throw IllegalArgumentException("${descriptor.mainClass} does not implement Plugin")
+                ?: throw IllegalArgumentException("${descriptor.mainClass} 未实现 Plugin 接口")
 
             return LoadedPlugin(instance, classLoader)
         } catch (e: Throwable) {

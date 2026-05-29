@@ -6,6 +6,7 @@ import kotlinx.serialization.json.Json
 import org.jetbrains.exposed.v1.core.ColumnType
 import top.colter.dynamic.core.data.FilterCondition
 import top.colter.dynamic.core.data.MediaRef
+import top.colter.dynamic.core.data.Message
 import top.colter.dynamic.core.data.SubscriptionPolicy
 import top.colter.dynamic.core.data.UpdateKey
 
@@ -40,3 +41,5 @@ public fun filterConditionColumn(): JsonColumnType<FilterCondition> =
     JsonColumnType(FilterCondition.serializer())
 
 public fun updateKeyColumn(): JsonColumnType<UpdateKey> = JsonColumnType(UpdateKey.serializer())
+
+public fun messageColumn(): JsonColumnType<Message> = JsonColumnType(Message.serializer())

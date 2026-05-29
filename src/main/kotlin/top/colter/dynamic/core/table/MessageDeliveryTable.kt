@@ -24,11 +24,14 @@ public object MessageDeliveryTable : IntIdTable("message_delivery") {
     public val attempts: Column<Int> = integer(name = "attempts").default(0)
     public val sinkMessageId: Column<String?> = varchar(name = "sink_message_id", length = 255).nullable()
     public val lastError: Column<String?> = varchar(name = "last_error", length = 500).nullable()
+    public val nextAttemptAt: Column<Instant?> = timestamp(name = "next_attempt_at").nullable()
+    public val lockedUntil: Column<Instant?> = timestamp(name = "locked_until").nullable()
     public val createdAt: Column<Instant> = timestamp(name = "created_at").clientDefault { nowInstant() }
     public val updatedAt: Column<Instant> = timestamp(name = "updated_at").clientDefault { nowInstant() }
 
     init {
         uniqueIndex(messageId, targetKey)
         index(isUnique = false, status)
+        index(isUnique = false, nextAttemptAt)
     }
 }
