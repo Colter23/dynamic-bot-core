@@ -1,33 +1,34 @@
 package top.colter.dynamic.core.repository
 
-import top.colter.dynamic.core.data.DeliveryStatus
-import top.colter.dynamic.core.data.Message
-import top.colter.dynamic.core.data.MessageChain
-import top.colter.dynamic.core.data.MessageContent
-import top.colter.dynamic.core.data.MessageTarget
-import top.colter.dynamic.core.data.SubscriberType
-import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import top.colter.dynamic.core.data.DeliveryStatus
+import top.colter.dynamic.core.data.Message
+import top.colter.dynamic.core.data.MessageBatch
+import top.colter.dynamic.core.data.MessageContent
+import top.colter.dynamic.core.data.TargetKind
+import top.colter.dynamic.core.initTestDatabase
+import top.colter.dynamic.core.testTargetAddress
 
 class MessageDeliveryRepositoryTest {
     @Test
-    fun shouldCreatePendingDeliveriesAndUpdateStatusPerTarget() {
-        val tempDir = createTempDirectory("dynamic-bot-core-delivery-db").toFile()
-        PersistenceManager.init(tempDir.resolve("test.db").path)
+    fun shouldCreatePendingDeliveriesAndUpdateStatusPerStableTarget() {
+        initTestDatabase("dynamic-bot-core-delivery-db")
 
-        val group = MessageTarget("onebot", SubscriberType.GROUP, "10001")
-        val user = MessageTarget("onebot", SubscriberType.USER, "20001")
+        val group = testTargetAddress("onebot", TargetKind.GROUP, "10001")
+        val user = testTargetAddress("onebot", TargetKind.USER, "20001")
         val message = Message(
-            id = 123L,
+            id = "message-123",
             time = 1L,
             targets = listOf(group, user),
-            chain = listOf(MessageChain(listOf(MessageContent.Text("hello")))),
+            batches = listOf(MessageBatch(listOf(MessageContent.Text("hello")))),
         )
 
         val deliveries = MessageDeliveryRepository.createPending(message)
+        val repeated = MessageDeliveryRepository.createPending(message)
         assertEquals(2, deliveries.size)
+        assertEquals(2, repeated.size)
         assertEquals(2, MessageDeliveryRepository.countByStatus(DeliveryStatus.PENDING))
 
         assertTrue(MessageDeliveryRepository.markSent(message.id, group))

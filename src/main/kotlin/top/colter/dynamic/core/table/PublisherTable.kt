@@ -19,7 +19,6 @@ public object PublisherTable : IntIdTable("publisher") {
     public val avatar: Column<MediaRef> = registerColumn("avatar", mediaRefColumn())
     public val banner: Column<MediaRef?> = registerColumn("banner", mediaRefColumn()).nullable()
     public val pendant: Column<MediaRef?> = registerColumn("pendant", mediaRefColumn()).nullable()
-    public val metadata: Column<String> = text(name = "metadata_json").default("{}")
     public val createTime: Column<Instant> = timestamp(name = "create_time").clientDefault { nowInstant() }
     public val createUser: Column<Int> = integer(name = "create_user")
 
@@ -27,4 +26,3 @@ public object PublisherTable : IntIdTable("publisher") {
         uniqueIndex(platformId, kind, externalId)
     }
 }
-

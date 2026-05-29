@@ -2,7 +2,6 @@ package top.colter.dynamic.core.repository
 
 import kotlin.time.Instant
 import org.jetbrains.exposed.v1.core.ResultRow
-import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.statements.UpdateBuilder
@@ -77,12 +76,7 @@ public object SubscriberRepository {
             SubscriberTable
                 .selectAll()
                 .where {
-                    (SubscriberTable.platformId eq address.platformId.value) and
-                        (SubscriberTable.kind eq address.kind) and
-                        (SubscriberTable.externalId eq address.externalId) and
-                        (SubscriberTable.scopeId eq address.scopeId) and
-                        (SubscriberTable.threadId eq address.threadId) and
-                        (SubscriberTable.accountId eq address.accountId)
+                    SubscriberTable.targetKey eq address.stableValue()
                 }
                 .firstOrNull()
                 ?.toSubscriber()
@@ -145,10 +139,10 @@ private fun UpdateBuilder<*>.writeAddress(address: TargetAddress) {
     this[SubscriberTable.platformId] = address.platformId.value
     this[SubscriberTable.kind] = address.kind
     this[SubscriberTable.externalId] = address.externalId
+    this[SubscriberTable.targetKey] = address.stableValue()
     this[SubscriberTable.scopeId] = address.scopeId
     this[SubscriberTable.threadId] = address.threadId
     this[SubscriberTable.accountId] = address.accountId
-    this[SubscriberTable.metadata] = encodeMetadata(address.metadata)
 }
 
 public fun ResultRow.toSubscriber(): Subscriber = Subscriber(
@@ -160,7 +154,6 @@ public fun ResultRow.toSubscriber(): Subscriber = Subscriber(
         scopeId = this[SubscriberTable.scopeId],
         threadId = this[SubscriberTable.threadId],
         accountId = this[SubscriberTable.accountId],
-        metadata = decodeMetadata(this[SubscriberTable.metadata]),
     ),
     name = this[SubscriberTable.name],
     state = this[SubscriberTable.state],

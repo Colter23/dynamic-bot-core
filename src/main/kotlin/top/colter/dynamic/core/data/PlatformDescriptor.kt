@@ -1,7 +1,6 @@
 package top.colter.dynamic.core.data
 
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonElement
 
 @Serializable
 public data class PlatformDescriptor(
@@ -10,7 +9,6 @@ public data class PlatformDescriptor(
     val homepageUri: String? = null,
     val icon: MediaRef? = null,
     val capabilities: Set<PlatformCapability> = emptySet(),
-    val metadata: Map<String, JsonElement> = emptyMap(),
 ) {
     public companion object {
         public fun of(

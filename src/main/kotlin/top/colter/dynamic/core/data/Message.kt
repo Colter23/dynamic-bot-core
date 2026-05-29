@@ -71,11 +71,4 @@ public sealed interface MessageContent {
         override val fallbackText: String,
         val messageId: String,
     ) : MessageContent
-
-    @Serializable
-    @SerialName("FORWARD")
-    public data class Forward(
-        override val fallbackText: String,
-        val messages: List<Message>,
-    ) : MessageContent
 }

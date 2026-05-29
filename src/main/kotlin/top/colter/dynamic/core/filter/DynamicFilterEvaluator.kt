@@ -3,16 +3,12 @@ package top.colter.dynamic.core.filter
 import top.colter.dynamic.core.data.CardAttachment
 import top.colter.dynamic.core.data.DynamicAttachmentKind
 import top.colter.dynamic.core.data.DynamicPayload
-import top.colter.dynamic.core.data.FileAttachment
 import top.colter.dynamic.core.data.FilterAction
 import top.colter.dynamic.core.data.FilterCondition
 import top.colter.dynamic.core.data.ImageAttachment
 import top.colter.dynamic.core.data.PollAttachment
 import top.colter.dynamic.core.data.SourceUpdate
-import top.colter.dynamic.core.data.TagAttachment
-import top.colter.dynamic.core.data.UnknownAttachment
 import top.colter.dynamic.core.data.VideoAttachment
-import top.colter.dynamic.core.data.AudioAttachment
 import top.colter.dynamic.core.data.DynamicFilterRule
 
 public object DynamicFilterEvaluator {
@@ -53,11 +49,31 @@ public object DynamicFilterEvaluator {
 
     private fun hasAttachmentKind(update: SourceUpdate, kind: DynamicAttachmentKind): Boolean {
         val payload = update.payload as? DynamicPayload ?: return false
-        return payload.attachments.any { it.kind == kind }
+        return hasAttachmentKind(payload, kind, mutableSetOf(update.key.stableValue()))
+    }
+
+    private fun hasAttachmentKind(
+        payload: DynamicPayload,
+        kind: DynamicAttachmentKind,
+        visitedUpdateKeys: MutableSet<String>,
+    ): Boolean {
+        if (payload.attachments.any { it.kind == kind }) return true
+        return payload.references
+            .mapNotNull { it.embedded }
+            .filter { visitedUpdateKeys.add(it.key.stableValue()) }
+            .mapNotNull { it.payload as? DynamicPayload }
+            .any { hasAttachmentKind(it, kind, visitedUpdateKeys) }
     }
 
     private fun filterableTextFields(update: SourceUpdate): List<String> {
         val payload = update.payload as? DynamicPayload ?: return emptyList()
+        return filterableTextFields(payload, mutableSetOf(update.key.stableValue()))
+    }
+
+    private fun filterableTextFields(
+        payload: DynamicPayload,
+        visitedUpdateKeys: MutableSet<String>,
+    ): List<String> {
         val fields = mutableListOf<String>()
         payload.title.addTo(fields)
         payload.labels.forEach { label -> label.text.addTo(fields) }
@@ -77,7 +93,6 @@ public object DynamicFilterEvaluator {
                     attachment.badge.addTo(fields)
                     attachment.metrics.forEach { metric -> metric.display.addTo(fields) }
                 }
-                is AudioAttachment -> attachment.title.addTo(fields)
                 is CardAttachment -> {
                     attachment.title.addTo(fields)
                     attachment.description.addTo(fields)
@@ -91,14 +106,13 @@ public object DynamicFilterEvaluator {
                         option.displayVotes.addTo(fields)
                     }
                 }
-                is TagAttachment -> attachment.text.addTo(fields)
-                is FileAttachment -> {
-                    attachment.name.addTo(fields)
-                    attachment.media.mimeType.addTo(fields)
-                }
-                is UnknownAttachment -> attachment.sourceType.addTo(fields)
             }
         }
+        payload.references
+            .mapNotNull { it.embedded }
+            .filter { visitedUpdateKeys.add(it.key.stableValue()) }
+            .mapNotNull { it.payload as? DynamicPayload }
+            .forEach { fields += filterableTextFields(it, visitedUpdateKeys) }
         return fields
     }
 

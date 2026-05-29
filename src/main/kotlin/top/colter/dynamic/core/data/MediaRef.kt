@@ -1,17 +1,8 @@
 package top.colter.dynamic.core.data
 
-import java.util.Collections
-import java.util.IdentityHashMap
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialInfo
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonElement
-import kotlin.reflect.KClass
-import kotlin.reflect.KProperty1
-import kotlin.reflect.full.declaredMemberProperties
-import kotlin.reflect.full.findAnnotation
-import kotlin.reflect.jvm.isAccessible
-import kotlin.reflect.jvm.jvmErasure
 
 @Serializable
 public data class MediaRef(
@@ -21,9 +12,6 @@ public data class MediaRef(
     val width: Int? = null,
     val height: Int? = null,
     val mimeType: String? = null,
-    val headers: Map<String, String> = emptyMap(),
-    val cacheKey: String? = null,
-    val metadata: Map<String, JsonElement> = emptyMap(),
 )
 
 @Serializable
@@ -50,69 +38,53 @@ public data class MediaReference(
     public val kind: MediaKind,
 )
 
-public fun collectMediaReferences(obj: Any): List<MediaReference> {
-    val references = mutableListOf<MediaReference>()
-    val visited = Collections.newSetFromMap(IdentityHashMap<Any, Boolean>())
-    collectMediaReferences(obj, MediaKind.OTHER, references, visited)
-    return references
+public fun SourceUpdate.mediaReferences(): List<MediaReference> = buildList {
+    add(publisher.avatar.asReference(MediaKind.AVATAR))
+    publisher.banner?.let { add(it.asReference(MediaKind.COVER)) }
+    publisher.pendant?.let { add(it.asReference(MediaKind.AVATAR)) }
+    addAll(payload.mediaReferences())
 }
 
-public fun forEachMediaFields(obj: Any, block: MediaRef.(MediaKind) -> Unit) {
-    collectMediaReferences(obj).forEach { reference ->
-        reference.media.block(reference.kind)
+private fun SourcePayload.mediaReferences(): List<MediaReference> {
+    return when (this) {
+        is DynamicPayload -> mediaReferences()
+        is LivePayload -> listOfNotNull(cover?.asReference(MediaKind.COVER))
     }
 }
 
-private fun collectMediaReferences(
-    value: Any?,
-    inheritedKind: MediaKind,
-    references: MutableList<MediaReference>,
-    visited: MutableSet<Any>,
-) {
-    if (value == null) return
-    when (value) {
-        is MediaRef -> references += MediaReference(
-            media = value,
-            kind = value.kind.takeIf { it != MediaKind.OTHER } ?: inheritedKind,
-        )
-        is Iterable<*> -> value.forEach { collectMediaReferences(it, inheritedKind, references, visited) }
-        else -> collectObjectMediaReferences(value, references, visited)
-    }
-}
-
-private fun collectObjectMediaReferences(
-    obj: Any,
-    references: MutableList<MediaReference>,
-    visited: MutableSet<Any>,
-) {
-    val clazz = obj::class
-    if (!clazz.shouldInspect()) return
-    if (!visited.add(obj)) return
-
-    clazz.declaredMemberProperties.forEach { property ->
-        val mediaKind = property.findAnnotation<MediaType>()?.kind ?: MediaKind.OTHER
-        val value = property.readValue(obj) ?: return@forEach
-
-        if (property.returnType.jvmErasure == MediaRef::class) {
-            val media = value as MediaRef
-            references += MediaReference(
-                media = media,
-                kind = media.kind.takeIf { it != MediaKind.OTHER } ?: mediaKind,
-            )
-        } else {
-            collectMediaReferences(value, mediaKind, references, visited)
+private fun DynamicPayload.mediaReferences(): List<MediaReference> = buildList {
+    content?.nodes.orEmpty().forEach { node ->
+        when (node) {
+            is DynamicContentNodeEmoji -> node.image?.let { add(it.asReference(MediaKind.EMOJI)) }
+            is DynamicContentNodeLink -> node.icon?.let { add(it.asReference(MediaKind.IMAGE)) }
+            else -> Unit
         }
     }
+    attachments.forEach { attachment ->
+        addAll(attachment.mediaReferences())
+    }
+    references.mapNotNull { it.embedded }.forEach { embedded ->
+        addAll(embedded.mediaReferences())
+    }
 }
 
-private fun KClass<*>.shouldInspect(): Boolean {
-    return isData && this != MediaRef::class
+private fun DynamicAttachment.mediaReferences(): List<MediaReference> {
+    return when (this) {
+        is ImageAttachment -> images.map { it.image.asReference(MediaKind.IMAGE) }
+        is VideoAttachment -> listOfNotNull(
+            cover?.asReference(MediaKind.COVER),
+            mediaUri?.takeIf { it.isNotBlank() }?.let {
+                MediaRef(uri = it, kind = MediaKind.VIDEO).asReference(MediaKind.VIDEO)
+            },
+        )
+        is CardAttachment -> listOfNotNull(cover?.asReference(MediaKind.COVER))
+        is PollAttachment -> emptyList()
+    }
 }
 
-private fun KProperty1<out Any, *>.readValue(obj: Any): Any? {
-    return runCatching {
-        isAccessible = true
-        getter.call(obj)
-    }.getOrNull()
+private fun MediaRef.asReference(defaultKind: MediaKind): MediaReference {
+    return MediaReference(
+        media = this,
+        kind = kind.takeIf { it != MediaKind.OTHER } ?: defaultKind,
+    )
 }
-

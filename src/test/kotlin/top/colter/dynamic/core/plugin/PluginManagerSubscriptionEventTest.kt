@@ -1,5 +1,6 @@
 package top.colter.dynamic.core.plugin
 
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -8,22 +9,19 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
 import top.colter.dynamic.core.data.EntityState
-import top.colter.dynamic.core.data.LazyImage
-import top.colter.dynamic.core.data.Publisher
-import top.colter.dynamic.core.data.PublisherType
 import top.colter.dynamic.core.data.Subscriber
-import top.colter.dynamic.core.data.SubscriberType
 import top.colter.dynamic.core.data.Subscription
+import top.colter.dynamic.core.data.TargetKind
 import top.colter.dynamic.core.event.EventManger
 import top.colter.dynamic.core.event.SubscriptionChangedEvent
 import top.colter.dynamic.core.event.SubscriptionChangeType
 import top.colter.dynamic.core.event.broadcast
-import java.util.concurrent.ConcurrentHashMap
-import kotlin.io.path.createTempDirectory
-import kotlin.test.AfterTest
-import kotlin.test.Test
-import kotlin.test.assertEquals
+import top.colter.dynamic.core.testPublisher
+import top.colter.dynamic.core.testTargetAddress
 
 class PluginManagerSubscriptionEventTest {
 
@@ -36,7 +34,7 @@ class PluginManagerSubscriptionEventTest {
     fun shouldDispatchSubscriptionChangesOnlyToActiveSourcePlugins() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         EventManger.configureScope(scope)
-        val manager = PluginManager(pluginDirPath = createTempDirectory("plugin-manager-events").toString(), scope = scope)
+        val manager = PluginManager(pluginDirPath = kotlin.io.path.createTempDirectory("plugin-manager-events").toString(), scope = scope)
         val activeSource = FakeSourcePlugin()
         val loadedSource = FakeSourcePlugin()
 
@@ -80,22 +78,10 @@ class PluginManagerSubscriptionEventTest {
     }
 
     private fun demoEvent(): SubscriptionChangedEvent {
-        val publisher = Publisher(
-            id = 1,
-            platformId = "bilibili",
-            type = PublisherType.USER,
-            externalId = "123",
-            name = "demo",
-            state = EntityState.ACTIVE,
-            face = LazyImage("https://example.com/face.png"),
-            createTime = 1,
-            createUser = 1,
-        )
+        val publisher = testPublisher(id = 1)
         val subscriber = Subscriber(
             id = 2,
-            platformId = "onebot",
-            type = SubscriberType.GROUP,
-            targetId = "100",
+            address = testTargetAddress(kind = TargetKind.GROUP, externalId = "100"),
             name = "group",
             state = EntityState.ACTIVE,
             createTime = 1,
@@ -108,6 +94,7 @@ class PluginManagerSubscriptionEventTest {
                 subscriberId = subscriber.id,
                 publisherId = publisher.id,
                 createdAtEpochSeconds = 100,
+                updatedAtEpochSeconds = 100,
             ),
             publisher = publisher,
             subscriber = subscriber,

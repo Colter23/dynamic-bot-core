@@ -6,15 +6,16 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-class PublisherCursorReplayTest {
-
+class SourceCursorReplayTest {
     @Test
     fun replayLowerBoundShouldRespectWindowAndLastSeen() {
-        val cursor = PublisherCursor(
+        val cursor = SourceCursor(
             publisherId = 1,
-            lastSeenDynamicId = "d3",
-            lastSeenAt = 1_000_000,
-            recentDynamicIds = listOf("d1", "d2"),
+            sourceKey = "dynamic",
+            eventType = SourceEventType.DYNAMIC_CREATED,
+            lastSeenUpdateKey = "d3",
+            lastSeenAtEpochSeconds = 1_000_000,
+            recentUpdateKeys = listOf("d1", "d2"),
         )
 
         assertNull(cursor.replayLowerBoundAtEpochSeconds(0, nowEpochSeconds = 1_010_000L))
@@ -22,12 +23,14 @@ class PublisherCursorReplayTest {
     }
 
     @Test
-    fun hasSeenShouldCheckLastSeenAndRecentIds() {
-        val cursor = PublisherCursor(
+    fun hasSeenShouldCheckLastSeenAndRecentKeys() {
+        val cursor = SourceCursor(
             publisherId = 1,
-            lastSeenDynamicId = "d3",
-            lastSeenAt = 1_000_000,
-            recentDynamicIds = listOf("d1", "d2"),
+            sourceKey = "dynamic",
+            eventType = SourceEventType.DYNAMIC_CREATED,
+            lastSeenUpdateKey = "d3",
+            lastSeenAtEpochSeconds = 1_000_000,
+            recentUpdateKeys = listOf("d1", "d2"),
         )
 
         assertTrue(cursor.hasSeen("d3"))

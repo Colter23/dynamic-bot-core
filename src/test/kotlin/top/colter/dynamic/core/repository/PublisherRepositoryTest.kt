@@ -1,85 +1,71 @@
 package top.colter.dynamic.core.repository
 
-import top.colter.dynamic.core.data.EntityState
-import top.colter.dynamic.core.data.LazyImage
-import top.colter.dynamic.core.data.Publisher
-import top.colter.dynamic.core.data.PublisherProfile
-import top.colter.dynamic.core.data.PublisherType
-import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import top.colter.dynamic.core.data.EntityState
+import top.colter.dynamic.core.data.MediaKind
+import top.colter.dynamic.core.data.PublisherInfo
+import top.colter.dynamic.core.data.PublisherKey
+import top.colter.dynamic.core.initTestDatabase
+import top.colter.dynamic.core.testMedia
+import top.colter.dynamic.core.testPublisher
+import top.colter.dynamic.core.testPublisherInfo
+import top.colter.dynamic.core.testPublisherKey
 
 class PublisherRepositoryTest {
     @Test
     fun createAndFindAllShouldPersistCompletePublisher() {
-        initDb("dynamic-bot-core-publisher-create-db")
+        initTestDatabase("dynamic-bot-core-publisher-create-db")
 
         PublisherRepository.create(
-            Publisher(
+            testPublisher(
                 id = 1,
-                platformId = "bilibili",
-                type = PublisherType.USER,
-                externalId = "123456",
+                key = testPublisherKey(platformId = "bilibili", externalId = "123456"),
                 name = "test-up",
-                official = null,
-                state = EntityState.ACTIVE,
-                face = LazyImage("https://example.com/face.png"),
-                header = null,
-                pendant = null,
-                createTime = 1L,
-                createUser = 10001,
-            )
+                avatar = testMedia("https://example.com/face.png", MediaKind.AVATAR),
+            ),
         )
 
         val all = PublisherRepository.findAll()
 
         assertEquals(1, all.size)
         assertEquals("123456", all.first().externalId)
-        assertEquals(PublisherType.USER, all.first().type)
+        assertEquals("bilibili", all.first().platformId.value)
     }
 
     @Test
-    fun upsertProfileShouldPersistTypeAndClearNullableProfileFields() {
-        initDb("dynamic-bot-core-publisher-upsert-db")
+    fun upsertInfoShouldPersistKeyAndClearNullableFields() {
+        initTestDatabase("dynamic-bot-core-publisher-upsert-db")
 
-        val created = PublisherRepository.upsertProfile(
-            PublisherProfile(
-                platformId = "bilibili",
-                externalId = "123456",
-                type = PublisherType.USER,
+        val created = PublisherRepository.upsertInfo(
+            testPublisherInfo(
+                key = testPublisherKey(platformId = "bilibili", externalId = "123456"),
                 name = "test-up",
-                official = "official.png",
-                state = EntityState.ACTIVE,
-                face = LazyImage("https://example.com/face.png"),
-                header = LazyImage("https://example.com/header.png"),
-                pendant = LazyImage("https://example.com/pendant.png"),
-            )
+                avatar = testMedia("https://example.com/face.png", MediaKind.AVATAR),
+                banner = testMedia("https://example.com/header.png", MediaKind.COVER),
+                pendant = testMedia("https://example.com/pendant.png", MediaKind.AVATAR),
+            ).copy(official = "official"),
         )
-        val updated = PublisherRepository.upsertProfile(
-            PublisherProfile(
-                platformId = "bilibili",
-                externalId = "123456",
-                type = PublisherType.USER,
+        val updated = PublisherRepository.upsertInfo(
+            PublisherInfo(
+                key = testPublisherKey(platformId = "bilibili", externalId = "123456"),
                 name = "test-up-updated",
                 official = null,
                 state = EntityState.ACTIVE,
-                face = LazyImage("https://example.com/face2.png"),
-                header = null,
+                avatar = testMedia("https://example.com/face2.png", MediaKind.AVATAR),
+                banner = null,
                 pendant = null,
-            )
+            ),
         )
-        val secondPlatform = PublisherRepository.upsertProfile(
-            PublisherProfile(
-                platformId = "x",
-                externalId = "123456",
-                type = PublisherType.USER,
+        val secondPlatform = PublisherRepository.upsertInfo(
+            testPublisherInfo(
+                key = testPublisherKey(platformId = "x", externalId = "123456"),
                 name = "x-up",
-                state = EntityState.ACTIVE,
-                face = LazyImage("https://example.com/x.png"),
-            )
+                avatar = testMedia("https://example.com/x.png", MediaKind.AVATAR),
+            ),
         )
 
         assertTrue(created.created)
@@ -87,18 +73,12 @@ class PublisherRepositoryTest {
         assertTrue(secondPlatform.created)
         assertEquals(created.value.id, updated.value.id)
 
-        val found = PublisherRepository.findByPlatformAndExternalId("bilibili", "123456")
+        val found = PublisherRepository.findByKey(PublisherKey.of("bilibili", externalId = "123456"))
         assertNotNull(found)
         assertEquals("test-up-updated", found.name)
-        assertEquals(PublisherType.USER, found.type)
         assertNull(found.official)
-        assertNull(found.header)
+        assertNull(found.banner)
         assertNull(found.pendant)
-        assertNotNull(PublisherRepository.findByPlatformAndExternalId("x", "123456"))
-    }
-
-    private fun initDb(prefix: String) {
-        val tempDir = createTempDirectory(prefix).toFile()
-        PersistenceManager.init(tempDir.resolve("test.db").path)
+        assertNotNull(PublisherRepository.findByKey(PublisherKey.of("x", externalId = "123456")))
     }
 }

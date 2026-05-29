@@ -2,32 +2,23 @@ package top.colter.dynamic.core.data
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 
 @Serializable
 public data class SourceUpdate(
     val key: UpdateKey,
-    val operation: UpdateOperation = UpdateOperation.CREATED,
-    val publisher: PublisherSnapshot,
+    val publisher: PublisherInfo,
     val occurredAtEpochSeconds: Long,
     val observedAtEpochSeconds: Long? = null,
     val link: String? = null,
     val payload: SourcePayload,
-    val metadata: Map<String, JsonElement> = emptyMap(),
+    val sourceExtra: JsonObject? = null,
 ) {
     public val platformId: PlatformId
         get() = key.platformId
 
-    public val updateType: String
-        get() = key.updateType
-}
-
-@Serializable
-public enum class UpdateOperation {
-    CREATED,
-    UPDATED,
-    DELETED,
-    STATE_CHANGED,
+    public val eventType: SourceEventType
+        get() = key.eventType
 }
 
 @Serializable
@@ -42,7 +33,6 @@ public data class DynamicPayload(
     val attachments: List<DynamicAttachment> = emptyList(),
     val metrics: List<DynamicMetric> = emptyList(),
     val references: List<SourceUpdateReference> = emptyList(),
-    val extensions: Map<String, JsonElement> = emptyMap(),
 ) : SourcePayload
 
 @Serializable
@@ -55,17 +45,8 @@ public data class LivePayload(
     val cover: MediaRef? = null,
     val status: LiveStatus,
     val previousStatus: LiveStatus? = null,
-    val change: LiveChange,
     val startedAtEpochSeconds: Long? = null,
     val endedAtEpochSeconds: Long? = null,
-    val extensions: Map<String, JsonElement> = emptyMap(),
-) : SourcePayload
-
-@Serializable
-@SerialName("UNKNOWN")
-public data class UnknownPayload(
-    val sourceType: String? = null,
-    val data: JsonElement? = null,
 ) : SourcePayload
 
 @Serializable
@@ -73,12 +54,6 @@ public enum class LiveStatus {
     CLOSE,
     OPEN,
     ROUND,
-}
-
-@Serializable
-public enum class LiveChange(public val updateType: String) {
-    STARTED("live_started"),
-    ENDED("live_ended"),
 }
 
 public data class PublisherLiveStatus(

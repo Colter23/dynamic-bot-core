@@ -1,179 +1,163 @@
 package top.colter.dynamic.core.filter
 
-import top.colter.dynamic.core.data.Dynamic
-import top.colter.dynamic.core.data.DynamicContent
-import top.colter.dynamic.core.data.DynamicContentNodeText
-import top.colter.dynamic.core.data.DynamicElementType
-import top.colter.dynamic.core.data.DynamicFilterMatcher
-import top.colter.dynamic.core.data.DynamicFilterRule
-import top.colter.dynamic.core.data.DynamicFilterRuleType
-import top.colter.dynamic.core.data.DynamicCardAttachment
-import top.colter.dynamic.core.data.DynamicImageAttachment
-import top.colter.dynamic.core.data.DynamicImageItem
-import top.colter.dynamic.core.data.DynamicLabel
-import top.colter.dynamic.core.data.DynamicMetric
-import top.colter.dynamic.core.data.DynamicReference
-import top.colter.dynamic.core.data.DynamicReferenceKind
-import top.colter.dynamic.core.data.DynamicVideoAttachment
-import top.colter.dynamic.core.data.EntityState
-import top.colter.dynamic.core.data.LazyImage
-import top.colter.dynamic.core.data.PlatformDescriptor
-import top.colter.dynamic.core.data.PlatformKind
-import top.colter.dynamic.core.data.Publisher
-import top.colter.dynamic.core.data.PublisherType
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import top.colter.dynamic.core.data.CardAttachment
+import top.colter.dynamic.core.data.DynamicAttachmentKind
+import top.colter.dynamic.core.data.DynamicContent
+import top.colter.dynamic.core.data.DynamicContentNodeText
+import top.colter.dynamic.core.data.DynamicFilterRule
+import top.colter.dynamic.core.data.DynamicLabel
+import top.colter.dynamic.core.data.DynamicPayload
+import top.colter.dynamic.core.data.DynamicReferenceKind
+import top.colter.dynamic.core.data.FilterAction
+import top.colter.dynamic.core.data.FilterCondition
+import top.colter.dynamic.core.data.ImageAttachment
+import top.colter.dynamic.core.data.ImageItem
+import top.colter.dynamic.core.data.MediaKind
+import top.colter.dynamic.core.data.PollAttachment
+import top.colter.dynamic.core.data.PollOption
+import top.colter.dynamic.core.data.SourceUpdateReference
+import top.colter.dynamic.core.data.VideoAttachment
+import top.colter.dynamic.core.testDynamicUpdate
+import top.colter.dynamic.core.testMedia
 
 class DynamicFilterEvaluatorTest {
     @Test
-    fun shouldMatchElementRulesAcrossCurrentAndOriginDynamics() {
-        val dynamic = demoDynamic()
-        val mediaOnlyDynamic = dynamic.copy(
-            title = null,
-            labels = emptyList(),
-            content = null,
-            references = emptyList(),
+    fun shouldMatchAttachmentReferenceAndTextConditions() {
+        val update = demoUpdate()
+        val mediaOnlyUpdate = update.copy(
+            payload = (update.payload as DynamicPayload).copy(
+                title = null,
+                labels = emptyList(),
+                content = null,
+                references = emptyList(),
+            ),
         )
 
-        assertTrue(DynamicFilterEvaluator.matches(dynamic, elementRule(DynamicElementType.TEXT)))
-        assertTrue(DynamicFilterEvaluator.matches(dynamic, elementRule(DynamicElementType.IMAGE)))
-        assertTrue(DynamicFilterEvaluator.matches(dynamic, elementRule(DynamicElementType.VIDEO)))
-        assertTrue(DynamicFilterEvaluator.matches(dynamic, elementRule(DynamicElementType.CARD)))
-        assertTrue(DynamicFilterEvaluator.matches(dynamic, elementRule(DynamicElementType.ORIGIN)))
-        assertFalse(DynamicFilterEvaluator.matches(mediaOnlyDynamic, elementRule(DynamicElementType.TEXT)))
-        assertTrue(DynamicFilterEvaluator.matches(mediaOnlyDynamic, elementRule(DynamicElementType.VIDEO)))
+        assertTrue(DynamicFilterEvaluator.matches(update, FilterCondition.TextContains("hello world")))
+        assertTrue(DynamicFilterEvaluator.matches(update, FilterCondition.TextContains("origin secret")))
+        assertTrue(DynamicFilterEvaluator.matches(update, FilterCondition.TextRegex("Video\\s+Secret")))
+        assertTrue(DynamicFilterEvaluator.matches(update, FilterCondition.TextContains("card secret")))
+        assertTrue(DynamicFilterEvaluator.matches(update, FilterCondition.TextContains("poll option")))
+        assertTrue(DynamicFilterEvaluator.matches(update, FilterCondition.HasAttachmentKind(DynamicAttachmentKind.VIDEO)))
+        assertTrue(DynamicFilterEvaluator.matches(update, FilterCondition.HasAttachmentKind(DynamicAttachmentKind.POLL)))
+        assertTrue(DynamicFilterEvaluator.matches(update, FilterCondition.HasReference(DynamicReferenceKind.ORIGIN)))
+        assertFalse(DynamicFilterEvaluator.matches(update, FilterCondition.TextContains("Publisher Name")))
+        assertFalse(DynamicFilterEvaluator.matches(update, FilterCondition.TextContains("dynamic-link")))
+        assertFalse(DynamicFilterEvaluator.matches(update, FilterCondition.TextRegex("[")))
+        assertFalse(DynamicFilterEvaluator.matches(mediaOnlyUpdate, FilterCondition.TextContains("hello world")))
+        assertTrue(DynamicFilterEvaluator.matches(mediaOnlyUpdate, FilterCondition.HasAttachmentKind(DynamicAttachmentKind.VIDEO)))
     }
 
     @Test
-    fun shouldMatchKeywordAndRegexContentRulesAcrossCurrentAndOriginDynamics() {
-        val dynamic = demoDynamic()
+    fun shouldComposeBooleanConditions() {
+        val update = demoUpdate()
 
-        assertTrue(DynamicFilterEvaluator.matches(dynamic, contentRule(DynamicFilterMatcher.KEYWORD, "hello world")))
-        assertTrue(DynamicFilterEvaluator.matches(dynamic, contentRule(DynamicFilterMatcher.KEYWORD, "origin secret")))
-        assertTrue(DynamicFilterEvaluator.matches(dynamic, contentRule(DynamicFilterMatcher.REGEX, "Video\\s+Secret")))
-        assertTrue(DynamicFilterEvaluator.matches(dynamic, contentRule(DynamicFilterMatcher.KEYWORD, "card secret")))
-        assertFalse(DynamicFilterEvaluator.matches(dynamic, contentRule(DynamicFilterMatcher.KEYWORD, "Publisher Name")))
-        assertFalse(DynamicFilterEvaluator.matches(dynamic, contentRule(DynamicFilterMatcher.KEYWORD, "dynamic-link")))
-        assertFalse(DynamicFilterEvaluator.matches(dynamic, contentRule(DynamicFilterMatcher.REGEX, "[")))
+        assertTrue(
+            DynamicFilterEvaluator.matches(
+                update,
+                FilterCondition.AllOf(
+                    listOf(
+                        FilterCondition.TextContains("hello"),
+                        FilterCondition.HasAttachmentKind(DynamicAttachmentKind.CARD),
+                    ),
+                ),
+            ),
+        )
+        assertTrue(
+            DynamicFilterEvaluator.matches(
+                update,
+                FilterCondition.AnyOf(
+                    listOf(
+                        FilterCondition.TextContains("missing"),
+                        FilterCondition.HasAttachmentKind(DynamicAttachmentKind.IMAGE),
+                    ),
+                ),
+            ),
+        )
+        assertTrue(DynamicFilterEvaluator.matches(update, FilterCondition.Not(FilterCondition.TextContains("missing"))))
     }
 
     @Test
-    fun isBlockedShouldReturnTrueWhenAnyEnabledRuleMatches() {
-        val dynamic = demoDynamic()
-        val disabledMatch = contentRule(DynamicFilterMatcher.KEYWORD, "hello world").copy(enabled = false)
-        val enabledMiss = contentRule(DynamicFilterMatcher.KEYWORD, "missing")
-        val enabledMatch = elementRule(DynamicElementType.VIDEO)
+    fun isBlockedShouldLetLaterMatchingRuleOverrideEarlierOnes() {
+        val update = demoUpdate()
+        val disabledMatch = blockRule(FilterCondition.TextContains("hello world")).copy(enabled = false)
+        val enabledMiss = blockRule(FilterCondition.TextContains("missing"))
+        val enabledBlock = blockRule(FilterCondition.HasAttachmentKind(DynamicAttachmentKind.VIDEO), priority = 10)
+        val laterAllow = allowRule(FilterCondition.TextContains("Video Secret"), priority = 20)
 
-        assertTrue(DynamicFilterEvaluator.isBlocked(dynamic, listOf(disabledMatch, enabledMiss, enabledMatch)))
-        assertFalse(DynamicFilterEvaluator.isBlocked(dynamic, listOf(disabledMatch, enabledMiss)))
+        assertTrue(DynamicFilterEvaluator.isBlocked(update, listOf(disabledMatch, enabledMiss, enabledBlock)))
+        assertFalse(DynamicFilterEvaluator.isBlocked(update, listOf(enabledBlock, laterAllow)))
+        assertFalse(DynamicFilterEvaluator.isBlocked(update, listOf(disabledMatch, enabledMiss)))
     }
 
-    private fun elementRule(element: DynamicElementType): DynamicFilterRule {
+    private fun blockRule(condition: FilterCondition, priority: Int = 0): DynamicFilterRule {
         return DynamicFilterRule(
-            id = element.ordinal + 1,
+            id = condition.hashCode(),
             subscriptionId = 1,
-            ruleType = DynamicFilterRuleType.ELEMENT,
-            matcher = DynamicFilterMatcher.HAS_ELEMENT,
-            value = element.name,
+            action = FilterAction.BLOCK,
+            condition = condition,
+            priority = priority,
             enabled = true,
             createdAtEpochSeconds = 1L,
         )
     }
 
-    private fun contentRule(matcher: DynamicFilterMatcher, value: String): DynamicFilterRule {
-        return DynamicFilterRule(
-            id = value.hashCode(),
-            subscriptionId = 1,
-            ruleType = DynamicFilterRuleType.CONTENT,
-            matcher = matcher,
-            value = value,
-            enabled = true,
-            createdAtEpochSeconds = 1L,
-        )
+    private fun allowRule(condition: FilterCondition, priority: Int = 0): DynamicFilterRule {
+        return blockRule(condition, priority).copy(action = FilterAction.ALLOW)
     }
 
-    private fun demoDynamic(): Dynamic {
-        return Dynamic(
-            platform = platform,
-            dynamicId = "dynamic-1",
-            publisher = publisher.toSnapshot(),
-            time = 1L,
-            link = "https://example.com/dynamic-link",
+    private fun demoUpdate() = testDynamicUpdate(
+        payload = DynamicPayload(
             title = "Current Title",
             labels = listOf(DynamicLabel("Current Notice")),
-            content = DynamicContent("Hello World", listOf(DynamicContentNodeText("Hello World"))),
+            content = DynamicContent(listOf(DynamicContentNodeText("Hello World"))),
             attachments = listOf(
-                DynamicVideoAttachment(
+                VideoAttachment(
                     id = "BV1",
                     title = "Video Secret",
                     description = "Video Description",
-                    cover = LazyImage("https://example.com/cover.png"),
-                    duration = "01:00",
+                    cover = testMedia("https://example.com/cover.png", MediaKind.COVER),
+                    durationSeconds = 60,
                     badge = "video",
-                    metrics = listOf(
-                        DynamicMetric(key = "play", display = "1"),
-                        DynamicMetric(key = "danmaku", display = "2"),
-                        DynamicMetric(key = "like", display = "3"),
-                    ),
                     link = "https://example.com/video",
                 ),
-                DynamicCardAttachment(
+                CardAttachment(
                     id = "card-1",
-                    cardType = "card",
+                    cardKind = "card",
                     title = "Card Title",
                     description = "Card Secret",
                     badge = "Card Badge",
-                    cover = LazyImage("https://example.com/card.png"),
+                    cover = testMedia("https://example.com/card.png", MediaKind.COVER),
                     info = "Card Info",
                     link = "https://example.com/card",
                 ),
+                PollAttachment(
+                    title = "Poll Secret",
+                    options = listOf(PollOption(text = "poll option")),
+                ),
             ),
             references = listOf(
-                DynamicReference(
+                SourceUpdateReference(
                     kind = DynamicReferenceKind.ORIGIN,
-                    update = Dynamic(
-                        platform = platform,
-                        dynamicId = "origin-1",
-                        publisher = publisher.toSnapshot(),
-                        time = 1L,
-                        link = "https://example.com/origin",
-                        content = DynamicContent("Origin Secret", listOf(DynamicContentNodeText("Origin Secret"))),
-                        attachments = listOf(
-                            DynamicImageAttachment(
-                                images = listOf(
-                                    DynamicImageItem(
-                                        image = LazyImage("https://example.com/pic.png"),
-                                        width = 100,
-                                        height = 100,
-                                    )
-                                )
-                            )
+                    key = testDynamicUpdate(externalId = "origin-1").key,
+                    embedded = testDynamicUpdate(
+                        externalId = "origin-1",
+                        payload = DynamicPayload(
+                            content = DynamicContent.text("Origin Secret"),
+                            attachments = listOf(
+                                ImageAttachment(
+                                    images = listOf(
+                                        ImageItem(testMedia("https://example.com/pic.png", MediaKind.IMAGE)),
+                                    ),
+                                ),
+                            ),
                         ),
                     ),
-                )
+                ),
             ),
-        )
-    }
-
-    private val platform: PlatformDescriptor = PlatformDescriptor(
-        id = "bilibili",
-        name = "Bilibili",
-        homepage = "https://www.bilibili.com",
-        iconUri = "",
-        kind = PlatformKind.PUBLISHER,
-    )
-
-    private val publisher: Publisher = Publisher(
-        id = 1,
-        platformId = "bilibili",
-        type = PublisherType.USER,
-        externalId = "123",
-        name = "Publisher Name",
-        official = null,
-        state = EntityState.ACTIVE,
-        face = LazyImage("https://example.com/face.png"),
-        createTime = 1L,
-        createUser = 1,
+        ),
     )
 }

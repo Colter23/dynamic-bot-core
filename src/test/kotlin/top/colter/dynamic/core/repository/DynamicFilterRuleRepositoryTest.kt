@@ -1,44 +1,43 @@
 package top.colter.dynamic.core.repository
 
-import top.colter.dynamic.core.data.DynamicElementType
-import top.colter.dynamic.core.data.DynamicFilterMatcher
-import top.colter.dynamic.core.data.DynamicFilterRuleType
-import top.colter.dynamic.core.data.EntityState
-import top.colter.dynamic.core.data.LazyImage
-import top.colter.dynamic.core.data.Publisher
-import top.colter.dynamic.core.data.PublisherType
-import top.colter.dynamic.core.data.SubscriberType
-import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import top.colter.dynamic.core.data.DynamicAttachmentKind
+import top.colter.dynamic.core.data.FilterAction
+import top.colter.dynamic.core.data.FilterCondition
+import top.colter.dynamic.core.data.TargetKind
+import top.colter.dynamic.core.initTestDatabase
+import top.colter.dynamic.core.testPublisher
+import top.colter.dynamic.core.testTargetAddress
 
 class DynamicFilterRuleRepositoryTest {
     @Test
     fun shouldAddFindRemoveAndClearSubscriptionFilterRules() {
-        initDb("dynamic-bot-core-filter-db")
+        initTestDatabase("dynamic-bot-core-filter-db")
         val subscriptionId = seedSubscription()
 
-        val imageRule = DynamicFilterRuleRepository.addElementRule(subscriptionId, DynamicElementType.IMAGE)
-        val duplicateImageRule = DynamicFilterRuleRepository.addElementRule(subscriptionId, DynamicElementType.IMAGE)
-        val keywordRule = DynamicFilterRuleRepository.addContentRule(
+        val imageRule = DynamicFilterRuleRepository.addRule(
             subscriptionId,
-            DynamicFilterMatcher.KEYWORD,
-            "spoiler",
+            FilterAction.BLOCK,
+            FilterCondition.HasAttachmentKind(DynamicAttachmentKind.IMAGE),
         )
-        val regexRule = DynamicFilterRuleRepository.addContentRule(
+        val keywordRule = DynamicFilterRuleRepository.addRule(
             subscriptionId,
-            DynamicFilterMatcher.REGEX,
-            "foo\\s+bar",
+            FilterAction.BLOCK,
+            FilterCondition.TextContains("spoiler"),
+        )
+        val regexRule = DynamicFilterRuleRepository.addRule(
+            subscriptionId,
+            FilterAction.ALLOW,
+            FilterCondition.TextRegex("foo\\s+bar"),
+            priority = 10,
         )
 
         assertTrue(imageRule.created)
-        assertFalse(duplicateImageRule.created)
-        assertEquals(imageRule.value.id, duplicateImageRule.value.id)
-        assertEquals(DynamicFilterRuleType.CONTENT, keywordRule.value.ruleType)
-        assertEquals(DynamicFilterMatcher.REGEX, regexRule.value.matcher)
+        assertEquals(FilterCondition.TextContains("spoiler"), keywordRule.value.condition)
+        assertEquals(FilterAction.ALLOW, regexRule.value.action)
         assertEquals(3, DynamicFilterRuleRepository.findBySubscriptionId(subscriptionId).size)
         assertEquals(
             listOf(imageRule.value.id, keywordRule.value.id, regexRule.value.id).sorted(),
@@ -55,58 +54,47 @@ class DynamicFilterRuleRepositoryTest {
     }
 
     @Test
-    fun shouldRejectUnknownSubscriptionAndInvalidRegex() {
-        initDb("dynamic-bot-core-filter-invalid-db")
+    fun shouldRejectUnknownSubscriptionInvalidRegexAndBlankText() {
+        initTestDatabase("dynamic-bot-core-filter-invalid-db")
         val subscriptionId = seedSubscription()
 
         assertFailsWith<IllegalArgumentException> {
-            DynamicFilterRuleRepository.addElementRule(404, DynamicElementType.TEXT)
+            DynamicFilterRuleRepository.addRule(
+                404,
+                FilterAction.BLOCK,
+                FilterCondition.HasAttachmentKind(DynamicAttachmentKind.IMAGE),
+            )
         }
         assertFailsWith<IllegalArgumentException> {
-            DynamicFilterRuleRepository.addContentRule(subscriptionId, DynamicFilterMatcher.REGEX, "[")
+            DynamicFilterRuleRepository.addRule(subscriptionId, FilterAction.BLOCK, FilterCondition.TextRegex("["))
         }
         assertFailsWith<IllegalArgumentException> {
-            DynamicFilterRuleRepository.addContentRule(subscriptionId, DynamicFilterMatcher.HAS_ELEMENT, "text")
+            DynamicFilterRuleRepository.addRule(subscriptionId, FilterAction.BLOCK, FilterCondition.TextContains(" "))
         }
     }
 
     @Test
     fun unsubscribeShouldClearFilterRules() {
-        initDb("dynamic-bot-core-filter-unsubscribe-db")
+        initTestDatabase("dynamic-bot-core-filter-unsubscribe-db")
         val subscriptionId = seedSubscription()
         val subscription = SubscriptionRepository.findById(subscriptionId)!!
-        DynamicFilterRuleRepository.addElementRule(subscriptionId, DynamicElementType.TEXT)
+        DynamicFilterRuleRepository.addRule(
+            subscriptionId,
+            FilterAction.BLOCK,
+            FilterCondition.TextContains("spoiler"),
+        )
 
         assertTrue(SubscriptionRepository.unsubscribe(subscription.subscriberId, subscription.publisherId))
         assertTrue(DynamicFilterRuleRepository.findBySubscriptionId(subscriptionId).isEmpty())
     }
 
     private fun seedSubscription(): Int {
-        PublisherRepository.create(
-            Publisher(
-                id = 1,
-                platformId = "bilibili",
-                type = PublisherType.USER,
-                externalId = "123",
-                name = "demo",
-                state = EntityState.ACTIVE,
-                face = LazyImage("https://example.com/face.png"),
-                createTime = 1L,
-                createUser = 1,
-            )
-        )
+        PublisherRepository.create(testPublisher(id = 1))
         val subscriber = SubscriberRepository.upsert(
-            platformId = "onebot",
-            targetId = "100",
+            address = testTargetAddress(kind = TargetKind.GROUP, externalId = "100"),
             name = "group",
-            type = SubscriberType.GROUP,
         ).value
         assertTrue(SubscriptionRepository.subscribe(subscriber.id, 1))
         return SubscriptionRepository.findBySubscriberAndPublisher(subscriber.id, 1)!!.id
-    }
-
-    private fun initDb(prefix: String) {
-        val tempDir = createTempDirectory(prefix).toFile()
-        PersistenceManager.init(tempDir.resolve("test.db").path)
     }
 }

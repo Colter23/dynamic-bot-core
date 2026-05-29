@@ -13,6 +13,7 @@ import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.jetbrains.exposed.v1.jdbc.update
 import top.colter.dynamic.core.data.SourceCursor
+import top.colter.dynamic.core.data.SourceEventType
 import top.colter.dynamic.core.data.hasSeen
 import top.colter.dynamic.core.table.PublisherTable
 import top.colter.dynamic.core.table.SourceCursorTable
@@ -27,7 +28,7 @@ public object SourceCursorRepository {
     public fun find(
         publisherId: Int,
         sourceKey: String,
-        updateType: String,
+        eventType: SourceEventType,
     ): SourceCursor? {
         return transaction {
             SourceCursorTable
@@ -35,7 +36,7 @@ public object SourceCursorRepository {
                 .where {
                     (SourceCursorTable.publisherId eq EntityID(publisherId, PublisherTable)) and
                         (SourceCursorTable.sourceKey eq sourceKey) and
-                        (SourceCursorTable.updateType eq updateType)
+                        (SourceCursorTable.eventType eq eventType.value)
                 }
                 .firstOrNull()
                 ?.toSourceCursor()
@@ -45,24 +46,24 @@ public object SourceCursorRepository {
     public fun hasSeen(
         publisherId: Int,
         sourceKey: String,
-        updateType: String,
+        eventType: SourceEventType,
         updateKey: String,
     ): Boolean {
-        val state = find(publisherId, sourceKey, updateType) ?: return false
+        val state = find(publisherId, sourceKey, eventType) ?: return false
         return state.hasSeen(updateKey)
     }
 
     public fun ensureBaseline(
         publisherId: Int,
         sourceKey: String,
-        updateType: String,
+        eventType: SourceEventType,
         timestamp: Long,
     ): SourceCursor {
-        find(publisherId, sourceKey, updateType)?.let { return it }
+        find(publisherId, sourceKey, eventType)?.let { return it }
         return markSeen(
             publisherId = publisherId,
             sourceKey = sourceKey,
-            updateType = updateType,
+            eventType = eventType,
             updateKey = "$BASELINE_UPDATE_KEY_PREFIX$timestamp",
             timestamp = timestamp,
         )
@@ -71,18 +72,18 @@ public object SourceCursorRepository {
     public fun markSeen(
         publisherId: Int,
         sourceKey: String,
-        updateType: String,
+        eventType: SourceEventType,
         updateKey: String,
         timestamp: Long,
     ): SourceCursor {
         require(PublisherRepository.findById(publisherId) != null) { "publisherId does not exist: $publisherId" }
 
-        val previous = find(publisherId, sourceKey, updateType)
+        val previous = find(publisherId, sourceKey, eventType)
         val recentUpdateKeys = updateRecentUpdateKeys(previous, updateKey)
         val updated = SourceCursor(
             publisherId = publisherId,
             sourceKey = sourceKey,
-            updateType = updateType,
+            eventType = eventType,
             lastSeenUpdateKey = updateKey,
             lastSeenAtEpochSeconds = timestamp,
             recentUpdateKeys = recentUpdateKeys,
@@ -93,7 +94,7 @@ public object SourceCursorRepository {
                 SourceCursorTable.insert {
                     it[SourceCursorTable.publisherId] = EntityID(updated.publisherId, PublisherTable)
                     it[SourceCursorTable.sourceKey] = updated.sourceKey
-                    it[SourceCursorTable.updateType] = updated.updateType
+                    it[SourceCursorTable.eventType] = updated.eventType.value
                     it[SourceCursorTable.lastSeenUpdateKey] = updated.lastSeenUpdateKey
                     it[SourceCursorTable.lastSeenAt] = updated.lastSeenAtEpochSeconds
                     it[SourceCursorTable.recentUpdateKeys] = encodeRecentUpdateKeys(updated.recentUpdateKeys)
@@ -102,7 +103,7 @@ public object SourceCursorRepository {
                 SourceCursorTable.update({
                     (SourceCursorTable.publisherId eq EntityID(publisherId, PublisherTable)) and
                         (SourceCursorTable.sourceKey eq sourceKey) and
-                        (SourceCursorTable.updateType eq updateType)
+                        (SourceCursorTable.eventType eq eventType.value)
                 }) {
                     it[SourceCursorTable.lastSeenUpdateKey] = updated.lastSeenUpdateKey
                     it[SourceCursorTable.lastSeenAt] = updated.lastSeenAtEpochSeconds
@@ -145,10 +146,9 @@ public fun ResultRow.toSourceCursor(): SourceCursor {
     return SourceCursor(
         publisherId = this[SourceCursorTable.publisherId].value,
         sourceKey = this[SourceCursorTable.sourceKey],
-        updateType = this[SourceCursorTable.updateType],
+        eventType = SourceEventType.of(this[SourceCursorTable.eventType]),
         lastSeenUpdateKey = this[SourceCursorTable.lastSeenUpdateKey],
         lastSeenAtEpochSeconds = this[SourceCursorTable.lastSeenAt],
         recentUpdateKeys = decodeRecentUpdateKeys(this[SourceCursorTable.recentUpdateKeys]),
     )
 }
-

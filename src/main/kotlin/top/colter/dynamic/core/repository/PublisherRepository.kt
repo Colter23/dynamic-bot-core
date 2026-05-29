@@ -12,7 +12,7 @@ import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.jetbrains.exposed.v1.jdbc.update
 import top.colter.dynamic.core.data.Publisher
 import top.colter.dynamic.core.data.PublisherKey
-import top.colter.dynamic.core.data.PublisherProfile
+import top.colter.dynamic.core.data.PublisherInfo
 import top.colter.dynamic.core.table.PublisherTable
 import top.colter.dynamic.core.tools.nowInstant
 
@@ -36,7 +36,6 @@ public object PublisherRepository {
                 it[avatar] = publisher.avatar
                 it[banner] = publisher.banner
                 it[pendant] = publisher.pendant
-                it[metadata] = encodeMetadata(publisher.metadata)
                 it[createTime] = Instant.fromEpochSeconds(publisher.createTime)
                 it[createUser] = publisher.createUser
             }.insertedCount
@@ -55,7 +54,6 @@ public object PublisherRepository {
                 it[avatar] = publisher.avatar
                 it[banner] = publisher.banner
                 it[pendant] = publisher.pendant
-                it[metadata] = encodeMetadata(publisher.metadata)
                 it[createTime] = Instant.fromEpochSeconds(publisher.createTime)
                 it[createUser] = publisher.createUser
             } > 0
@@ -94,18 +92,17 @@ public object PublisherRepository {
         }
     }
 
-    public fun upsertProfile(profile: PublisherProfile, createUser: Int = 0): UpsertResult<Publisher> {
-        val existed = findByKey(profile.key)
+    public fun upsertInfo(info: PublisherInfo, createUser: Int = 0): UpsertResult<Publisher> {
+        val existed = findByKey(info.key)
         if (existed != null) {
             val updatedPublisher = existed.copy(
-                key = profile.key,
-                name = profile.name,
-                official = profile.official,
-                state = profile.state,
-                avatar = profile.avatar,
-                banner = profile.banner,
-                pendant = profile.pendant,
-                metadata = profile.metadata,
+                key = info.key,
+                name = info.name,
+                official = info.official,
+                state = info.state,
+                avatar = info.avatar,
+                banner = info.banner,
+                pendant = info.pendant,
             )
             val changed = updatedPublisher != existed
             if (changed) replace(updatedPublisher)
@@ -115,30 +112,28 @@ public object PublisherRepository {
         return transaction {
             val now = nowInstant()
             val id = PublisherTable.insertAndGetId {
-                it[platformId] = profile.key.platformId.value
-                it[kind] = profile.key.kind
-                it[externalId] = profile.key.externalId
-                it[name] = profile.name
-                it[official] = profile.official
-                it[state] = profile.state
-                it[avatar] = profile.avatar
-                it[banner] = profile.banner
-                it[pendant] = profile.pendant
-                it[metadata] = encodeMetadata(profile.metadata)
+                it[platformId] = info.key.platformId.value
+                it[kind] = info.key.kind
+                it[externalId] = info.key.externalId
+                it[name] = info.name
+                it[official] = info.official
+                it[state] = info.state
+                it[avatar] = info.avatar
+                it[banner] = info.banner
+                it[pendant] = info.pendant
                 it[createTime] = now
                 it[PublisherTable.createUser] = createUser
             }.value
             UpsertResult(
                 value = Publisher(
                     id = id,
-                    key = profile.key,
-                    name = profile.name,
-                    official = profile.official,
-                    state = profile.state,
-                    avatar = profile.avatar,
-                    banner = profile.banner,
-                    pendant = profile.pendant,
-                    metadata = profile.metadata,
+                    key = info.key,
+                    name = info.name,
+                    official = info.official,
+                    state = info.state,
+                    avatar = info.avatar,
+                    banner = info.banner,
+                    pendant = info.pendant,
                     createTime = now.epochSeconds,
                     createUser = createUser,
                 ),
@@ -162,7 +157,6 @@ public fun ResultRow.toPublisher(): Publisher = Publisher(
     avatar = this[PublisherTable.avatar],
     banner = this[PublisherTable.banner],
     pendant = this[PublisherTable.pendant],
-    metadata = decodeMetadata(this[PublisherTable.metadata]),
     createTime = this[PublisherTable.createTime].epochSeconds,
     createUser = this[PublisherTable.createUser],
 )

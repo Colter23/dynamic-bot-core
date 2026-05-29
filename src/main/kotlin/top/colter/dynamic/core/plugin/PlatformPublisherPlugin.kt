@@ -1,11 +1,11 @@
 package top.colter.dynamic.core.plugin
 
-import top.colter.dynamic.core.data.PublisherProfile
+import top.colter.dynamic.core.data.PublisherInfo
 
 public interface PlatformPublisherPlugin : DynamicSourcePlugin, PublisherLoginProvider {
     public val platformId: String
 
-    public suspend fun fetchPublisherProfile(userId: String): PublisherProfile?
+    public suspend fun fetchPublisherInfo(userId: String): PublisherInfo?
 
     public suspend fun queryFollowState(userId: String): FollowState
 

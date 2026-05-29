@@ -1,21 +1,21 @@
 package top.colter.dynamic.core.link
 
 import kotlinx.coroutines.runBlocking
-import top.colter.dynamic.core.data.Dynamic
-import top.colter.dynamic.core.data.LazyImage
-import top.colter.dynamic.core.data.PlatformDescriptor
-import top.colter.dynamic.core.data.PlatformKind
-import top.colter.dynamic.core.data.Publisher
-import top.colter.dynamic.core.data.PublisherType
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import top.colter.dynamic.core.data.DynamicContent
+import top.colter.dynamic.core.data.DynamicPayload
+import top.colter.dynamic.core.plugin.Plugin
 import top.colter.dynamic.core.plugin.PluginCapability
 import top.colter.dynamic.core.plugin.PluginDescriptor
 import top.colter.dynamic.core.plugin.PluginInfo
 import top.colter.dynamic.core.plugin.PluginManager
 import top.colter.dynamic.core.plugin.PluginState
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertIs
-import kotlin.test.assertTrue
+import top.colter.dynamic.core.testDynamicUpdate
+import top.colter.dynamic.core.testPublisherInfo
+import top.colter.dynamic.core.testPublisherKey
 
 class DynamicLinkResolverTest {
     @Test
@@ -25,11 +25,11 @@ class DynamicLinkResolverTest {
 
         requireNotNull(parsed)
         assertEquals("example", parsed.platformId)
-        assertEquals("1", parsed.dynamicId)
+        assertEquals("1", parsed.updateId)
 
         val resolution = resolver.resolveDynamicLink(parsed)
         assertIs<DynamicLinkResolution.Success>(resolution)
-        assertEquals("1", resolution.dynamic.dynamicId)
+        assertEquals("1", resolution.update.key.externalId)
     }
 
     @Test
@@ -63,13 +63,13 @@ class DynamicLinkResolverTest {
         return field.get(this) as MutableMap<String, PluginInfo>
     }
 
-    private class FakeDynamicLinkResolver : DynamicLinkResolver, top.colter.dynamic.core.plugin.Plugin {
+    private class FakeDynamicLinkResolver : DynamicLinkResolver, Plugin {
         override val platformId: String = "example"
 
         override suspend fun parseDynamicLink(inputUrl: String): ParsedDynamicLink? {
             return ParsedDynamicLink(
                 platformId = platformId,
-                dynamicId = inputUrl.substringAfterLast("/"),
+                updateId = inputUrl.substringAfterLast("/"),
                 normalizedUrl = inputUrl,
             )
         }
@@ -77,41 +77,23 @@ class DynamicLinkResolverTest {
         override suspend fun resolveDynamicLink(parsedLink: ParsedDynamicLink): DynamicLinkResolution {
             return DynamicLinkResolution.Success(
                 parsedLink = parsedLink,
-                dynamic = Dynamic(
-                    platform = PlatformDescriptor(
-                        id = platformId,
-                        name = "Example",
-                        homepage = "https://example.com",
-                        iconUri = "https://example.com/favicon.ico",
-                        kind = PlatformKind.PUBLISHER,
-                    ),
-                    dynamicId = parsedLink.dynamicId,
-                    publisher = Publisher(
-                        id = 0,
-                        platformId = platformId,
-                        type = PublisherType.USER,
-                        externalId = "publisher",
+                update = testDynamicUpdate(
+                    publisher = testPublisherInfo(
+                        key = testPublisherKey(platformId = platformId, externalId = "publisher"),
                         name = "publisher",
-                        face = LazyImage("https://example.com/face.png"),
-                        createTime = 0,
-                        createUser = 0,
-                    ).toSnapshot(),
-                    time = 0,
-                    link = parsedLink.normalizedUrl,
+                    ),
+                    externalId = parsedLink.updateId,
+                    payload = DynamicPayload(content = DynamicContent.text("resolved")),
                 ),
             )
         }
 
-        override fun init() {
-        }
+        override fun init() {}
 
-        override fun start() {
-        }
+        override fun start() {}
 
-        override fun stop() {
-        }
+        override fun stop() {}
 
-        override fun cleanup() {
-        }
+        override fun cleanup() {}
     }
 }

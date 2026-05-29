@@ -27,13 +27,11 @@ public data class SubscriptionPolicy(
 
 @Serializable
 public data class UpdateSelector(
-    val updateType: String? = null,
-    val operation: UpdateOperation? = null,
+    val eventTypes: Set<SourceEventType> = emptySet(),
     val attachmentKinds: Set<DynamicAttachmentKind> = emptySet(),
 ) {
     public fun matches(update: SourceUpdate): Boolean {
-        if (updateType != null && update.updateType != updateType) return false
-        if (operation != null && update.operation != operation) return false
+        if (eventTypes.isNotEmpty() && update.eventType !in eventTypes) return false
         if (attachmentKinds.isNotEmpty()) {
             val payload = update.payload as? DynamicPayload ?: return false
             if (payload.attachments.none { it.kind in attachmentKinds }) return false
@@ -42,7 +40,7 @@ public data class UpdateSelector(
     }
 
     public companion object {
-        public fun default(): UpdateSelector = UpdateSelector(operation = UpdateOperation.CREATED)
+        public fun default(): UpdateSelector = UpdateSelector(eventTypes = setOf(SourceEventType.DYNAMIC_CREATED))
         public fun any(): UpdateSelector = UpdateSelector()
     }
 }

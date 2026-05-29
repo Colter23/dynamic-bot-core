@@ -84,12 +84,7 @@ public object MessageDeliveryRepository {
 
     private fun targetFilter(messageId: String, target: TargetAddress): org.jetbrains.exposed.v1.core.Op<Boolean> {
         return (MessageDeliveryTable.messageId eq messageId) and
-            (MessageDeliveryTable.platformId eq target.platformId.value) and
-            (MessageDeliveryTable.targetKind eq target.kind) and
-            (MessageDeliveryTable.targetId eq target.externalId) and
-            (MessageDeliveryTable.scopeId eq target.scopeId) and
-            (MessageDeliveryTable.threadId eq target.threadId) and
-            (MessageDeliveryTable.accountId eq target.accountId)
+            (MessageDeliveryTable.targetKey eq target.stableValue())
     }
 
     private fun findByMessageIdInCurrentTransaction(messageId: String): List<MessageDelivery> {
@@ -104,10 +99,10 @@ private fun UpdateBuilder<*>.writeTarget(target: TargetAddress) {
     this[MessageDeliveryTable.platformId] = target.platformId.value
     this[MessageDeliveryTable.targetKind] = target.kind
     this[MessageDeliveryTable.targetId] = target.externalId
+    this[MessageDeliveryTable.targetKey] = target.stableValue()
     this[MessageDeliveryTable.scopeId] = target.scopeId
     this[MessageDeliveryTable.threadId] = target.threadId
     this[MessageDeliveryTable.accountId] = target.accountId
-    this[MessageDeliveryTable.targetMetadata] = encodeMetadata(target.metadata)
 }
 
 public fun ResultRow.toMessageDelivery(): MessageDelivery = MessageDelivery(
@@ -122,7 +117,6 @@ public fun ResultRow.toMessageDelivery(): MessageDelivery = MessageDelivery(
         scopeId = this[MessageDeliveryTable.scopeId],
         threadId = this[MessageDeliveryTable.threadId],
         accountId = this[MessageDeliveryTable.accountId],
-        metadata = decodeMetadata(this[MessageDeliveryTable.targetMetadata]),
     ),
     status = this[MessageDeliveryTable.status],
     attempts = this[MessageDeliveryTable.attempts],

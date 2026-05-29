@@ -1,11 +1,8 @@
 package top.colter.dynamic.core.table
 
 import kotlinx.serialization.KSerializer
-import kotlinx.serialization.builtins.MapSerializer
-import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonElement
 import org.jetbrains.exposed.v1.core.ColumnType
 import top.colter.dynamic.core.data.FilterCondition
 import top.colter.dynamic.core.data.MediaRef
@@ -43,6 +40,3 @@ public fun filterConditionColumn(): JsonColumnType<FilterCondition> =
     JsonColumnType(FilterCondition.serializer())
 
 public fun updateKeyColumn(): JsonColumnType<UpdateKey> = JsonColumnType(UpdateKey.serializer())
-
-public fun metadataColumn(): JsonColumnType<Map<String, JsonElement>> =
-    JsonColumnType(MapSerializer(String.serializer(), JsonElement.serializer()))
