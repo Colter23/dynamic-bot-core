@@ -2,12 +2,12 @@ package top.colter.dynamic.core.event
 
 import top.colter.dynamic.core.data.CommandStatus
 import top.colter.dynamic.core.data.CommandTarget
-import top.colter.dynamic.core.data.MessageChain
+import top.colter.dynamic.core.data.MessageBatch
 
 public data class CommandResultEvent(
     val sourcePlugin: String,
     val target: CommandTarget,
-    val chain: List<MessageChain>,
+    val chain: List<MessageBatch>,
     val inReplyTo: String,
     val status: CommandStatus,
     val errorMessage: String? = null,

@@ -5,6 +5,7 @@ import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.statements.UpdateBuilder
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.insertAndGetId
@@ -13,7 +14,7 @@ import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.jetbrains.exposed.v1.jdbc.update
 import top.colter.dynamic.core.data.EntityState
 import top.colter.dynamic.core.data.Subscriber
-import top.colter.dynamic.core.data.SubscriberType
+import top.colter.dynamic.core.data.TargetAddress
 import top.colter.dynamic.core.table.SubscriberTable
 import top.colter.dynamic.core.tools.nowInstant
 
@@ -22,9 +23,7 @@ public object SubscriberRepository {
         return transaction {
             SubscriberTable.insert {
                 it[id] = subscriber.id
-                it[platformId] = subscriber.platformId
-                it[type] = subscriber.type
-                it[targetId] = subscriber.targetId
+                it.writeAddress(subscriber.address)
                 it[name] = subscriber.name
                 it[state] = subscriber.state
                 it[createTime] = Instant.fromEpochSeconds(subscriber.createTime)
@@ -36,9 +35,7 @@ public object SubscriberRepository {
     public fun replace(subscriber: Subscriber): Boolean {
         return transaction {
             SubscriberTable.update({ SubscriberTable.id eq subscriber.id }) {
-                it[platformId] = subscriber.platformId
-                it[type] = subscriber.type
-                it[targetId] = subscriber.targetId
+                it.writeAddress(subscriber.address)
                 it[name] = subscriber.name
                 it[state] = subscriber.state
                 it[createTime] = Instant.fromEpochSeconds(subscriber.createTime)
@@ -75,18 +72,17 @@ public object SubscriberRepository {
         }
     }
 
-    public fun findByPlatformAndTarget(
-        platformId: String,
-        type: SubscriberType,
-        targetId: String,
-    ): Subscriber? {
+    public fun findByAddress(address: TargetAddress): Subscriber? {
         return transaction {
             SubscriberTable
                 .selectAll()
                 .where {
-                    (SubscriberTable.platformId eq platformId) and
-                        (SubscriberTable.type eq type) and
-                        (SubscriberTable.targetId eq targetId)
+                    (SubscriberTable.platformId eq address.platformId.value) and
+                        (SubscriberTable.kind eq address.kind) and
+                        (SubscriberTable.externalId eq address.externalId) and
+                        (SubscriberTable.scopeId eq address.scopeId) and
+                        (SubscriberTable.threadId eq address.threadId) and
+                        (SubscriberTable.accountId eq address.accountId)
                 }
                 .firstOrNull()
                 ?.toSubscriber()
@@ -94,39 +90,27 @@ public object SubscriberRepository {
     }
 
     public fun upsert(
-        platformId: String,
-        targetId: String,
+        address: TargetAddress,
         name: String,
-        type: SubscriberType,
         state: EntityState = EntityState.ACTIVE,
         createUser: Int = 0,
     ): UpsertResult<Subscriber> {
-        val existed = findByPlatformAndTarget(platformId, type, targetId)
+        val existed = findByAddress(address)
         if (existed != null) {
             val updatedSubscriber = existed.copy(
-                platformId = platformId,
-                type = type,
-                targetId = targetId,
+                address = address,
                 name = name,
                 state = state,
             )
             val changed = updatedSubscriber != existed
-            if (changed) {
-                replace(updatedSubscriber)
-            }
-            return UpsertResult(
-                value = updatedSubscriber,
-                created = false,
-                updated = changed,
-            )
+            if (changed) replace(updatedSubscriber)
+            return UpsertResult(updatedSubscriber, created = false, updated = changed)
         }
 
         return transaction {
             val now = nowInstant()
             val id = SubscriberTable.insertAndGetId {
-                it[SubscriberTable.type] = type
-                it[SubscriberTable.platformId] = platformId
-                it[SubscriberTable.targetId] = targetId
+                it.writeAddress(address)
                 it[SubscriberTable.name] = name
                 it[SubscriberTable.state] = state
                 it[createTime] = now
@@ -135,9 +119,7 @@ public object SubscriberRepository {
             UpsertResult(
                 value = Subscriber(
                     id = id,
-                    platformId = platformId,
-                    type = type,
-                    targetId = targetId,
+                    address = address,
                     name = name,
                     state = state,
                     createTime = now.epochSeconds,
@@ -149,28 +131,37 @@ public object SubscriberRepository {
         }
     }
 
-    public fun ensure(
-        platformId: String,
-        targetId: String,
-        name: String,
-        type: SubscriberType,
-    ): Subscriber {
+    public fun ensure(address: TargetAddress, name: String = address.externalId): Subscriber {
         return upsert(
-            platformId = platformId,
-            targetId = targetId,
+            address = address,
             name = name,
-            type = type,
             state = EntityState.ACTIVE,
             createUser = 0,
         ).value
     }
 }
 
+private fun UpdateBuilder<*>.writeAddress(address: TargetAddress) {
+    this[SubscriberTable.platformId] = address.platformId.value
+    this[SubscriberTable.kind] = address.kind
+    this[SubscriberTable.externalId] = address.externalId
+    this[SubscriberTable.scopeId] = address.scopeId
+    this[SubscriberTable.threadId] = address.threadId
+    this[SubscriberTable.accountId] = address.accountId
+    this[SubscriberTable.metadata] = encodeMetadata(address.metadata)
+}
+
 public fun ResultRow.toSubscriber(): Subscriber = Subscriber(
     id = this[SubscriberTable.id].value,
-    platformId = this[SubscriberTable.platformId],
-    type = this[SubscriberTable.type],
-    targetId = this[SubscriberTable.targetId],
+    address = TargetAddress(
+        platformId = top.colter.dynamic.core.data.PlatformId.of(this[SubscriberTable.platformId]),
+        kind = this[SubscriberTable.kind],
+        externalId = this[SubscriberTable.externalId],
+        scopeId = this[SubscriberTable.scopeId],
+        threadId = this[SubscriberTable.threadId],
+        accountId = this[SubscriberTable.accountId],
+        metadata = decodeMetadata(this[SubscriberTable.metadata]),
+    ),
     name = this[SubscriberTable.name],
     state = this[SubscriberTable.state],
     createTime = this[SubscriberTable.createTime].epochSeconds,

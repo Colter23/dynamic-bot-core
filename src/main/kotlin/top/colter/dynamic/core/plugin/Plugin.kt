@@ -1,13 +1,13 @@
 package top.colter.dynamic.core.plugin
 
-import top.colter.dynamic.core.data.SubscriberType
+import top.colter.dynamic.core.data.TargetKind
 import top.colter.dynamic.core.event.CommandResultEvent
 import top.colter.dynamic.core.event.MessageEvent
 import top.colter.dynamic.core.event.SubscriptionChangedEvent
 
 public data class MessageTargetCandidate(
     val platformId: String,
-    val type: SubscriberType,
+    val type: TargetKind,
     val targetId: String,
     val name: String,
 )
@@ -27,12 +27,12 @@ public interface MessageSinkPlugin : Plugin {
     public val targetPlatformId: String
         get() = ""
 
-    public val supportedTargetTypes: Set<SubscriberType>
+    public val supportedTargetTypes: Set<TargetKind>
         get() = emptySet()
 
     public suspend fun onMessage(event: MessageEvent) {}
 
     public suspend fun onCommandResult(event: CommandResultEvent) {}
 
-    public suspend fun listMessageTargets(type: SubscriberType? = null): List<MessageTargetCandidate> = emptyList()
+    public suspend fun listMessageTargets(type: TargetKind? = null): List<MessageTargetCandidate> = emptyList()
 }

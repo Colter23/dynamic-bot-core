@@ -5,22 +5,24 @@ import org.jetbrains.exposed.v1.core.Column
 import org.jetbrains.exposed.v1.core.dao.id.IntIdTable
 import org.jetbrains.exposed.v1.datetime.timestamp
 import top.colter.dynamic.core.data.EntityState
-import top.colter.dynamic.core.data.SubscriberType
+import top.colter.dynamic.core.data.TargetKind
 import top.colter.dynamic.core.tools.nowInstant
 
-
-public object SubscriberTable: IntIdTable("subscriber") {
-    public val type: Column<SubscriberType> = enumerationByName<SubscriberType>("type", 10).default(SubscriberType.OTHER)
+public object SubscriberTable : IntIdTable("subscriber") {
     public val platformId: Column<String> = varchar("platform_id", 50)
-    public val targetId: Column<String> = varchar(name = "target_id", length = 100)
+    public val kind: Column<TargetKind> = enumerationByName<TargetKind>("kind", 30).default(TargetKind.OTHER)
+    public val externalId: Column<String> = varchar(name = "external_id", length = 120)
+    public val scopeId: Column<String?> = varchar(name = "scope_id", length = 120).nullable()
+    public val threadId: Column<String?> = varchar(name = "thread_id", length = 120).nullable()
+    public val accountId: Column<String?> = varchar(name = "account_id", length = 120).nullable()
+    public val metadata: Column<String> = text(name = "metadata_json").default("{}")
     public val name: Column<String> = varchar(name = "name", length = 255)
     public val state: Column<EntityState> = enumerationByName<EntityState>("state", 20).default(EntityState.ACTIVE)
-
     public val createTime: Column<Instant> = timestamp(name = "create_time").clientDefault { nowInstant() }
     public val createUser: Column<Int> = integer(name = "create_user")
 
     init {
-        uniqueIndex(platformId, type, targetId)
+        uniqueIndex(platformId, kind, externalId, scopeId, threadId, accountId)
     }
 }
 

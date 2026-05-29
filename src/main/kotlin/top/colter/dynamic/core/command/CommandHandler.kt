@@ -2,7 +2,7 @@ package top.colter.dynamic.core.command
 
 import top.colter.dynamic.core.data.CommandContext
 import top.colter.dynamic.core.data.CommandRole
-import top.colter.dynamic.core.data.MessageChain
+import top.colter.dynamic.core.data.MessageBatch
 
 public data class CommandSpec(
     val path: List<String>,
@@ -38,7 +38,7 @@ public interface CommandHandler {
 public data class CommandExecutionResult(
     val status: CommandExecutionStatus,
     val message: String,
-    val chain: List<MessageChain>? = null,
+    val chain: List<MessageBatch>? = null,
     val afterReply: (suspend () -> Unit)? = null,
 )
 

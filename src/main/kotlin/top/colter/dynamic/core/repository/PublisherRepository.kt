@@ -11,6 +11,7 @@ import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.jetbrains.exposed.v1.jdbc.update
 import top.colter.dynamic.core.data.Publisher
+import top.colter.dynamic.core.data.PublisherKey
 import top.colter.dynamic.core.data.PublisherProfile
 import top.colter.dynamic.core.table.PublisherTable
 import top.colter.dynamic.core.tools.nowInstant
@@ -22,20 +23,20 @@ public data class UpsertResult<T>(
 )
 
 public object PublisherRepository {
-
     public fun create(publisher: Publisher): Int {
         return transaction {
             PublisherTable.insert {
                 it[id] = publisher.id
-                it[platformId] = publisher.platformId
-                it[type] = publisher.type
-                it[externalId] = publisher.externalId
+                it[platformId] = publisher.key.platformId.value
+                it[kind] = publisher.key.kind
+                it[externalId] = publisher.key.externalId
                 it[name] = publisher.name
                 it[official] = publisher.official
                 it[state] = publisher.state
-                it[face] = publisher.face
-                it[header] = publisher.header
+                it[avatar] = publisher.avatar
+                it[banner] = publisher.banner
                 it[pendant] = publisher.pendant
+                it[metadata] = encodeMetadata(publisher.metadata)
                 it[createTime] = Instant.fromEpochSeconds(publisher.createTime)
                 it[createUser] = publisher.createUser
             }.insertedCount
@@ -45,15 +46,16 @@ public object PublisherRepository {
     public fun replace(publisher: Publisher): Boolean {
         return transaction {
             PublisherTable.update({ PublisherTable.id eq publisher.id }) {
-                it[platformId] = publisher.platformId
-                it[type] = publisher.type
-                it[externalId] = publisher.externalId
+                it[platformId] = publisher.key.platformId.value
+                it[kind] = publisher.key.kind
+                it[externalId] = publisher.key.externalId
                 it[name] = publisher.name
                 it[official] = publisher.official
                 it[state] = publisher.state
-                it[face] = publisher.face
-                it[header] = publisher.header
+                it[avatar] = publisher.avatar
+                it[banner] = publisher.banner
                 it[pendant] = publisher.pendant
+                it[metadata] = encodeMetadata(publisher.metadata)
                 it[createTime] = Instant.fromEpochSeconds(publisher.createTime)
                 it[createUser] = publisher.createUser
             } > 0
@@ -72,11 +74,15 @@ public object PublisherRepository {
         }
     }
 
-    public fun findByPlatformAndExternalId(platformId: String, externalId: String): Publisher? {
+    public fun findByKey(key: PublisherKey): Publisher? {
         return transaction {
             PublisherTable
                 .selectAll()
-                .where { (PublisherTable.platformId eq platformId) and (PublisherTable.externalId eq externalId) }
+                .where {
+                    (PublisherTable.platformId eq key.platformId.value) and
+                        (PublisherTable.kind eq key.kind) and
+                        (PublisherTable.externalId eq key.externalId)
+                }
                 .firstOrNull()
                 ?.toPublisher()
         }
@@ -89,57 +95,50 @@ public object PublisherRepository {
     }
 
     public fun upsertProfile(profile: PublisherProfile, createUser: Int = 0): UpsertResult<Publisher> {
-        val existed = findByPlatformAndExternalId(profile.platformId, profile.externalId)
+        val existed = findByKey(profile.key)
         if (existed != null) {
             val updatedPublisher = existed.copy(
-                platformId = profile.platformId,
-                type = profile.type,
-                externalId = profile.externalId,
+                key = profile.key,
                 name = profile.name,
                 official = profile.official,
                 state = profile.state,
-                face = profile.face,
-                header = profile.header,
+                avatar = profile.avatar,
+                banner = profile.banner,
                 pendant = profile.pendant,
+                metadata = profile.metadata,
             )
             val changed = updatedPublisher != existed
-            if (changed) {
-                replace(updatedPublisher)
-            }
-            return UpsertResult(
-                value = updatedPublisher,
-                created = false,
-                updated = changed,
-            )
+            if (changed) replace(updatedPublisher)
+            return UpsertResult(updatedPublisher, created = false, updated = changed)
         }
 
         return transaction {
             val now = nowInstant()
             val id = PublisherTable.insertAndGetId {
-                it[platformId] = profile.platformId
-                it[type] = profile.type
-                it[externalId] = profile.externalId
+                it[platformId] = profile.key.platformId.value
+                it[kind] = profile.key.kind
+                it[externalId] = profile.key.externalId
                 it[name] = profile.name
                 it[official] = profile.official
                 it[state] = profile.state
-                it[face] = profile.face
-                it[header] = profile.header
+                it[avatar] = profile.avatar
+                it[banner] = profile.banner
                 it[pendant] = profile.pendant
+                it[metadata] = encodeMetadata(profile.metadata)
                 it[createTime] = now
                 it[PublisherTable.createUser] = createUser
             }.value
             UpsertResult(
                 value = Publisher(
                     id = id,
-                    platformId = profile.platformId,
-                    type = profile.type,
-                    externalId = profile.externalId,
+                    key = profile.key,
                     name = profile.name,
                     official = profile.official,
                     state = profile.state,
-                    face = profile.face,
-                    header = profile.header,
+                    avatar = profile.avatar,
+                    banner = profile.banner,
                     pendant = profile.pendant,
+                    metadata = profile.metadata,
                     createTime = now.epochSeconds,
                     createUser = createUser,
                 ),
@@ -152,15 +151,18 @@ public object PublisherRepository {
 
 public fun ResultRow.toPublisher(): Publisher = Publisher(
     id = this[PublisherTable.id].value,
-    platformId = this[PublisherTable.platformId],
-    type = this[PublisherTable.type],
-    externalId = this[PublisherTable.externalId],
+    key = PublisherKey.of(
+        platformId = this[PublisherTable.platformId],
+        kind = this[PublisherTable.kind],
+        externalId = this[PublisherTable.externalId],
+    ),
     name = this[PublisherTable.name],
     official = this[PublisherTable.official],
     state = this[PublisherTable.state],
-    face = this[PublisherTable.face],
-    header = this[PublisherTable.header],
+    avatar = this[PublisherTable.avatar],
+    banner = this[PublisherTable.banner],
     pendant = this[PublisherTable.pendant],
+    metadata = decodeMetadata(this[PublisherTable.metadata]),
     createTime = this[PublisherTable.createTime].epochSeconds,
     createUser = this[PublisherTable.createUser],
 )

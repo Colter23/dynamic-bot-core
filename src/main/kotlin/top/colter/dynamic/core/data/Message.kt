@@ -5,22 +5,16 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 public data class Message(
-    val id: Long,
-    /** Message creation time, in epoch seconds. */
+    val id: String,
     val time: Long,
-    val targets: List<MessageTarget>,
-    val chain: List<MessageChain>,
+    val sourceUpdateKey: UpdateKey? = null,
+    val renderVariant: String? = null,
+    val targets: List<TargetAddress>,
+    val batches: List<MessageBatch>,
 )
 
 @Serializable
-public data class MessageTarget(
-    val platformId: String,
-    val type: SubscriberType,
-    val targetId: String,
-)
-
-@Serializable
-public data class MessageChain(
+public data class MessageBatch(
     val content: List<MessageContent>,
 )
 
@@ -38,7 +32,7 @@ public sealed interface MessageContent {
     @SerialName("MENTION")
     public data class Mention(
         override val fallbackText: String,
-        val targetId: String,
+        val target: TargetAddress,
     ) : MessageContent
 
     @Serializable
@@ -51,7 +45,7 @@ public sealed interface MessageContent {
     @SerialName("IMAGE")
     public data class Image(
         override val fallbackText: String,
-        val image: LazyImage,
+        val image: MediaRef,
         val altText: String? = fallbackText.takeIf { it.isNotBlank() },
     ) : MessageContent
 
@@ -59,7 +53,7 @@ public sealed interface MessageContent {
     @SerialName("VIDEO")
     public data class Video(
         override val fallbackText: String,
-        val videoUri: String,
+        val video: MediaRef,
         val altText: String? = fallbackText.takeIf { it.isNotBlank() },
     ) : MessageContent
 
@@ -67,7 +61,7 @@ public sealed interface MessageContent {
     @SerialName("AUDIO")
     public data class Audio(
         override val fallbackText: String,
-        val audioUri: String,
+        val audio: MediaRef,
         val altText: String? = fallbackText.takeIf { it.isNotBlank() },
     ) : MessageContent
 

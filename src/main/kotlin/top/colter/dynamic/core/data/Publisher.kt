@@ -1,75 +1,123 @@
 package top.colter.dynamic.core.data
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 
 @Serializable
-public data class PublisherIdentity(
-    val platformId: String,
-    val externalId: String,
-    val type: PublisherType = PublisherType.USER,
-)
-
-@Serializable
-public data class PublisherSnapshot(
-    val identity: PublisherIdentity,
+public data class PublisherProfile(
+    val key: PublisherKey,
     val name: String,
     val official: String? = null,
     val state: EntityState = EntityState.ACTIVE,
-
-    @ImgType(ImageType.USER)
-    val face: LazyImage,
-    @ImgType(ImageType.USER)
-    val pendant: LazyImage? = null,
-    @ImgType(ImageType.USER)
-    val header: LazyImage? = null,
+    @MediaType(MediaKind.AVATAR)
+    val avatar: MediaRef,
+    @MediaType(MediaKind.COVER)
+    val banner: MediaRef? = null,
+    @MediaType(MediaKind.AVATAR)
+    val pendant: MediaRef? = null,
+    val metadata: Map<String, JsonElement> = emptyMap(),
 ) {
-    public val platformId: String
-        get() = identity.platformId
+    public val platformId: PlatformId
+        get() = key.platformId
 
     public val externalId: String
-        get() = identity.externalId
+        get() = key.externalId
 
-    public val type: PublisherType
-        get() = identity.type
-}
+    public val kind: PublisherKind
+        get() = key.kind
 
-
-/**
- * 发布者
- *
- *
- */
-@Serializable
-public data class Publisher(
-    val id: Int,
-    val platformId: String,
-    val type: PublisherType,
-    val externalId: String,
-    val name: String,
-    val official: String? = null,
-    val state: EntityState = EntityState.ACTIVE,
-
-    @ImgType(ImageType.USER)
-    val face: LazyImage,
-    @ImgType(ImageType.USER)
-    val pendant: LazyImage? = null,
-    @ImgType(ImageType.USER)
-    var header: LazyImage? = null,
-
-    val createTime: Long,
-    val createUser: Int,
-) {
     public fun toSnapshot(): PublisherSnapshot = PublisherSnapshot(
-        identity = PublisherIdentity(
-            platformId = platformId,
-            externalId = externalId,
-            type = type,
-        ),
+        key = key,
         name = name,
         official = official,
         state = state,
-        face = face,
+        avatar = avatar,
+        banner = banner,
         pendant = pendant,
-        header = header,
+        metadata = metadata,
+    )
+}
+
+@Serializable
+public data class PublisherSnapshot(
+    val key: PublisherKey,
+    val name: String,
+    val official: String? = null,
+    val state: EntityState = EntityState.ACTIVE,
+    @MediaType(MediaKind.AVATAR)
+    val avatar: MediaRef,
+    @MediaType(MediaKind.COVER)
+    val banner: MediaRef? = null,
+    @MediaType(MediaKind.AVATAR)
+    val pendant: MediaRef? = null,
+    val metadata: Map<String, JsonElement> = emptyMap(),
+) {
+    public val platformId: PlatformId
+        get() = key.platformId
+
+    public val externalId: String
+        get() = key.externalId
+
+    public val kind: PublisherKind
+        get() = key.kind
+
+    public fun toProfile(): PublisherProfile = PublisherProfile(
+        key = key,
+        name = name,
+        official = official,
+        state = state,
+        avatar = avatar,
+        banner = banner,
+        pendant = pendant,
+        metadata = metadata,
+    )
+}
+
+@Serializable
+public data class Publisher(
+    val id: Int,
+    val key: PublisherKey,
+    val name: String,
+    val official: String? = null,
+    val state: EntityState = EntityState.ACTIVE,
+    @MediaType(MediaKind.AVATAR)
+    val avatar: MediaRef,
+    @MediaType(MediaKind.COVER)
+    val banner: MediaRef? = null,
+    @MediaType(MediaKind.AVATAR)
+    val pendant: MediaRef? = null,
+    val metadata: Map<String, JsonElement> = emptyMap(),
+    val createTime: Long,
+    val createUser: Int,
+) {
+    public val platformId: PlatformId
+        get() = key.platformId
+
+    public val externalId: String
+        get() = key.externalId
+
+    public val kind: PublisherKind
+        get() = key.kind
+
+    public fun toSnapshot(): PublisherSnapshot = PublisherSnapshot(
+        key = key,
+        name = name,
+        official = official,
+        state = state,
+        avatar = avatar,
+        banner = banner,
+        pendant = pendant,
+        metadata = metadata,
+    )
+
+    public fun toProfile(): PublisherProfile = PublisherProfile(
+        key = key,
+        name = name,
+        official = official,
+        state = state,
+        avatar = avatar,
+        banner = banner,
+        pendant = pendant,
+        metadata = metadata,
     )
 }

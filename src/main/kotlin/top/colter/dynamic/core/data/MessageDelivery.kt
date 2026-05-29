@@ -2,10 +2,13 @@ package top.colter.dynamic.core.data
 
 public data class MessageDelivery(
     val id: Int,
-    val messageId: Long,
-    val target: MessageTarget,
+    val messageId: String,
+    val sourceUpdateKey: UpdateKey? = null,
+    val renderVariant: String? = null,
+    val target: TargetAddress,
     val status: DeliveryStatus,
     val attempts: Int,
+    val sinkMessageId: String? = null,
     val lastError: String? = null,
     val createdAtEpochSeconds: Long,
     val updatedAtEpochSeconds: Long,

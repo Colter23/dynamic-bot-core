@@ -1,63 +1,72 @@
 package top.colter.dynamic.core.data
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 
-public interface SourceUpdate {
-    public val platform: PlatformDescriptor
-    public val publisher: PublisherSnapshot
-    /** The platform event time, in epoch seconds. */
-    public val time: Long
-    /** When this update was observed by a frontend plugin, in epoch seconds. */
-    public val observedAtEpochSeconds: Long?
-    public val link: String
-    public val updateId: String
+@Serializable
+public data class SourceUpdate(
+    val key: UpdateKey,
+    val operation: UpdateOperation = UpdateOperation.CREATED,
+    val publisher: PublisherSnapshot,
+    val occurredAtEpochSeconds: Long,
+    val observedAtEpochSeconds: Long? = null,
+    val link: String? = null,
+    val payload: SourcePayload,
+    val metadata: Map<String, JsonElement> = emptyMap(),
+) {
+    public val platformId: PlatformId
+        get() = key.platformId
+
     public val updateType: String
-
-    public val platformId: String
-        get() = platform.id
-
-    public val key: SourceUpdateKey
-        get() = SourceUpdateKey(
-            platformId = platform.id,
-            updateType = updateType,
-            externalId = updateId,
-            publisherExternalId = publisher.externalId.takeIf { it.isNotBlank() },
-        )
+        get() = key.updateType
 }
 
 @Serializable
-public data class SourceUpdateKey(
-    val platformId: String,
-    val updateType: String,
-    val externalId: String,
-    val publisherExternalId: String? = null,
-)
+public enum class UpdateOperation {
+    CREATED,
+    UPDATED,
+    DELETED,
+    STATE_CHANGED,
+}
 
 @Serializable
-public data class LiveStatusUpdate(
-    override val platform: PlatformDescriptor,
-    override val publisher: PublisherSnapshot,
+public sealed interface SourcePayload
+
+@Serializable
+@SerialName("DYNAMIC")
+public data class DynamicPayload(
+    val labels: List<DynamicLabel> = emptyList(),
+    val title: String? = null,
+    val content: DynamicContent? = null,
+    val attachments: List<DynamicAttachment> = emptyList(),
+    val metrics: List<DynamicMetric> = emptyList(),
+    val references: List<SourceUpdateReference> = emptyList(),
+    val extensions: Map<String, JsonElement> = emptyMap(),
+) : SourcePayload
+
+@Serializable
+@SerialName("LIVE")
+public data class LivePayload(
     val roomId: String,
-    override val time: Long,
     val title: String,
     val area: String? = null,
-    @ImgType(ImageType.COVER)
-    val cover: LazyImage? = null,
-    override val link: String,
+    @MediaType(MediaKind.COVER)
+    val cover: MediaRef? = null,
     val status: LiveStatus,
     val previousStatus: LiveStatus? = null,
     val change: LiveChange,
-    val startedAt: Long? = null,
-    val endedAt: Long? = null,
-    override val observedAtEpochSeconds: Long? = null,
-) : SourceUpdate {
-    override val updateId: String
-        get() = listOf(platform.id, publisher.externalId, "live", roomId, change.name, time.toString())
-            .joinToString(":")
+    val startedAtEpochSeconds: Long? = null,
+    val endedAtEpochSeconds: Long? = null,
+    val extensions: Map<String, JsonElement> = emptyMap(),
+) : SourcePayload
 
-    override val updateType: String
-        get() = change.updateType
-}
+@Serializable
+@SerialName("UNKNOWN")
+public data class UnknownPayload(
+    val sourceType: String? = null,
+    val data: JsonElement? = null,
+) : SourcePayload
 
 @Serializable
 public enum class LiveStatus {
@@ -77,7 +86,7 @@ public data class PublisherLiveStatus(
     val roomId: String,
     val status: LiveStatus,
     val title: String,
-    val cover: LazyImage? = null,
+    val cover: MediaRef? = null,
     val area: String? = null,
     val startedAtEpochSeconds: Long? = null,
     val lastObservedAtEpochSeconds: Long,

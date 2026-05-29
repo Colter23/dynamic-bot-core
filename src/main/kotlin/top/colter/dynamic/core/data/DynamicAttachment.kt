@@ -9,7 +9,7 @@ public sealed interface DynamicAttachment {
     public val kind: DynamicAttachmentKind
     public val id: String?
     public val link: String?
-    public val display: DynamicAttachmentDisplay
+    public val metadata: Map<String, JsonElement>
 }
 
 @Serializable
@@ -25,99 +25,91 @@ public enum class DynamicAttachmentKind {
 }
 
 @Serializable
-public enum class DynamicAttachmentDisplay {
-    INLINE,
-    LARGE_CARD,
-    SMALL_CARD,
-    MINI_CARD,
-}
-
-@Serializable
 @SerialName("IMAGE")
-public data class DynamicImageAttachment(
-    val images: List<DynamicImageItem>,
-    override val display: DynamicAttachmentDisplay = DynamicAttachmentDisplay.INLINE,
+public data class ImageAttachment(
+    val images: List<ImageItem>,
     override val id: String? = null,
     override val link: String? = null,
+    override val metadata: Map<String, JsonElement> = emptyMap(),
 ) : DynamicAttachment {
     override val kind: DynamicAttachmentKind = DynamicAttachmentKind.IMAGE
 }
 
 @Serializable
-public data class DynamicImageItem(
-    @ImgType(ImageType.IMAGES)
-    val image: LazyImage,
+public data class ImageItem(
+    @MediaType(MediaKind.IMAGE)
+    val image: MediaRef,
     val width: Int? = null,
     val height: Int? = null,
-    val size: Float? = null,
+    val sizeBytes: Long? = null,
     val badge: String? = null,
     val alt: String? = null,
 )
 
 @Serializable
 @SerialName("VIDEO")
-public data class DynamicVideoAttachment(
+public data class VideoAttachment(
     override val id: String,
     val title: String,
     val description: String = "",
-    @ImgType(ImageType.COVER)
-    val cover: LazyImage? = null,
-    val duration: String? = null,
+    @MediaType(MediaKind.COVER)
+    val cover: MediaRef? = null,
+    val durationSeconds: Long? = null,
     val badge: String? = null,
     val metrics: List<DynamicMetric> = emptyList(),
-    val videoUri: String? = null,
+    val mediaUri: String? = null,
     override val link: String? = null,
-    override val display: DynamicAttachmentDisplay = DynamicAttachmentDisplay.LARGE_CARD,
+    override val metadata: Map<String, JsonElement> = emptyMap(),
 ) : DynamicAttachment {
     override val kind: DynamicAttachmentKind = DynamicAttachmentKind.VIDEO
 }
 
 @Serializable
 @SerialName("AUDIO")
-public data class DynamicAudioAttachment(
+public data class AudioAttachment(
     override val id: String? = null,
     val title: String? = null,
-    val duration: String? = null,
-    val audioUri: String,
-    override val link: String? = audioUri,
-    override val display: DynamicAttachmentDisplay = DynamicAttachmentDisplay.INLINE,
+    val durationSeconds: Long? = null,
+    val mediaUri: String,
+    override val link: String? = mediaUri,
+    override val metadata: Map<String, JsonElement> = emptyMap(),
 ) : DynamicAttachment {
     override val kind: DynamicAttachmentKind = DynamicAttachmentKind.AUDIO
 }
 
 @Serializable
 @SerialName("CARD")
-public data class DynamicCardAttachment(
+public data class CardAttachment(
     override val id: String? = null,
-    val cardType: String,
+    val cardKind: String,
     val title: String,
     val description: String = "",
     val badge: String? = null,
-    @ImgType(ImageType.COVER)
-    val cover: LazyImage? = null,
+    @MediaType(MediaKind.COVER)
+    val cover: MediaRef? = null,
     val coverRatio: Float? = null,
     val info: String? = null,
     override val link: String? = null,
-    override val display: DynamicAttachmentDisplay = DynamicAttachmentDisplay.LARGE_CARD,
+    override val metadata: Map<String, JsonElement> = emptyMap(),
 ) : DynamicAttachment {
     override val kind: DynamicAttachmentKind = DynamicAttachmentKind.CARD
 }
 
 @Serializable
 @SerialName("POLL")
-public data class DynamicPollAttachment(
+public data class PollAttachment(
     override val id: String? = null,
     val title: String,
-    val options: List<DynamicPollOption> = emptyList(),
-    val status: DynamicPollStatus = DynamicPollStatus.UNKNOWN,
+    val options: List<PollOption> = emptyList(),
+    val status: PollStatus = PollStatus.UNKNOWN,
     override val link: String? = null,
-    override val display: DynamicAttachmentDisplay = DynamicAttachmentDisplay.INLINE,
+    override val metadata: Map<String, JsonElement> = emptyMap(),
 ) : DynamicAttachment {
     override val kind: DynamicAttachmentKind = DynamicAttachmentKind.POLL
 }
 
 @Serializable
-public data class DynamicPollOption(
+public data class PollOption(
     val id: String? = null,
     val text: String,
     val votes: Long? = null,
@@ -125,7 +117,7 @@ public data class DynamicPollOption(
 )
 
 @Serializable
-public enum class DynamicPollStatus {
+public enum class PollStatus {
     OPEN,
     CLOSED,
     UNKNOWN,
@@ -133,38 +125,38 @@ public enum class DynamicPollStatus {
 
 @Serializable
 @SerialName("TAG")
-public data class DynamicTagAttachment(
+public data class TagAttachment(
     override val id: String? = null,
     val text: String,
     val tagType: DynamicContentTagType = DynamicContentTagType.UNKNOWN,
     override val link: String? = null,
-    override val display: DynamicAttachmentDisplay = DynamicAttachmentDisplay.INLINE,
+    override val metadata: Map<String, JsonElement> = emptyMap(),
 ) : DynamicAttachment {
     override val kind: DynamicAttachmentKind = DynamicAttachmentKind.TAG
 }
 
 @Serializable
 @SerialName("FILE")
-public data class DynamicFileAttachment(
+public data class FileAttachment(
     override val id: String? = null,
     val name: String,
-    val uri: String,
-    val mimeType: String? = null,
+    @MediaType(MediaKind.FILE)
+    val media: MediaRef,
     val sizeBytes: Long? = null,
-    override val link: String? = uri,
-    override val display: DynamicAttachmentDisplay = DynamicAttachmentDisplay.INLINE,
+    override val link: String? = media.uri,
+    override val metadata: Map<String, JsonElement> = emptyMap(),
 ) : DynamicAttachment {
     override val kind: DynamicAttachmentKind = DynamicAttachmentKind.FILE
 }
 
 @Serializable
 @SerialName("UNKNOWN")
-public data class DynamicUnknownAttachment(
+public data class UnknownAttachment(
     override val id: String? = null,
     val sourceType: String? = null,
     val data: JsonElement? = null,
     override val link: String? = null,
-    override val display: DynamicAttachmentDisplay = DynamicAttachmentDisplay.INLINE,
+    override val metadata: Map<String, JsonElement> = emptyMap(),
 ) : DynamicAttachment {
     override val kind: DynamicAttachmentKind = DynamicAttachmentKind.UNKNOWN
 }

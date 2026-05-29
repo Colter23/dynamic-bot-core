@@ -1,143 +1,109 @@
 package top.colter.dynamic.core.filter
 
-import top.colter.dynamic.core.data.Dynamic
+import top.colter.dynamic.core.data.CardAttachment
 import top.colter.dynamic.core.data.DynamicAttachmentKind
-import top.colter.dynamic.core.data.DynamicAudioAttachment
-import top.colter.dynamic.core.data.DynamicCardAttachment
-import top.colter.dynamic.core.data.DynamicElementType
-import top.colter.dynamic.core.data.DynamicFileAttachment
-import top.colter.dynamic.core.data.DynamicFilterMatcher
+import top.colter.dynamic.core.data.DynamicPayload
+import top.colter.dynamic.core.data.FileAttachment
+import top.colter.dynamic.core.data.FilterAction
+import top.colter.dynamic.core.data.FilterCondition
+import top.colter.dynamic.core.data.ImageAttachment
+import top.colter.dynamic.core.data.PollAttachment
+import top.colter.dynamic.core.data.SourceUpdate
+import top.colter.dynamic.core.data.TagAttachment
+import top.colter.dynamic.core.data.UnknownAttachment
+import top.colter.dynamic.core.data.VideoAttachment
+import top.colter.dynamic.core.data.AudioAttachment
 import top.colter.dynamic.core.data.DynamicFilterRule
-import top.colter.dynamic.core.data.DynamicFilterRuleType
-import top.colter.dynamic.core.data.DynamicImageAttachment
-import top.colter.dynamic.core.data.DynamicPollAttachment
-import top.colter.dynamic.core.data.DynamicTagAttachment
-import top.colter.dynamic.core.data.DynamicUnknownAttachment
-import top.colter.dynamic.core.data.DynamicVideoAttachment
 
 public object DynamicFilterEvaluator {
-    public fun isBlocked(dynamic: Dynamic, rules: Iterable<DynamicFilterRule>): Boolean {
-        return rules.any { rule -> rule.enabled && matches(dynamic, rule) }
-    }
-
-    public fun matches(dynamic: Dynamic, rule: DynamicFilterRule): Boolean {
-        if (!rule.enabled) return false
-        return when (rule.ruleType) {
-            DynamicFilterRuleType.ELEMENT -> matchesElement(dynamic, rule)
-            DynamicFilterRuleType.CONTENT -> matchesContent(dynamic, rule)
+    public fun isBlocked(update: SourceUpdate, rules: Iterable<DynamicFilterRule>): Boolean {
+        val sortedRules = rules.filter { it.enabled }.sortedBy { it.priority }
+        var blocked = false
+        sortedRules.forEach { rule ->
+            if (matches(update, rule.condition)) {
+                blocked = rule.action == FilterAction.BLOCK
+            }
         }
+        return blocked
     }
 
-    private fun matchesElement(dynamic: Dynamic, rule: DynamicFilterRule): Boolean {
-        if (rule.matcher != DynamicFilterMatcher.HAS_ELEMENT) return false
-        val element = runCatching { DynamicElementType.valueOf(rule.value.uppercase()) }.getOrNull() ?: return false
-        return collectDynamicTree(dynamic).any { item -> item.hasElement(element) }
+    public fun matches(update: SourceUpdate, rule: DynamicFilterRule): Boolean {
+        return rule.enabled && matches(update, rule.condition)
     }
 
-    private fun matchesContent(dynamic: Dynamic, rule: DynamicFilterRule): Boolean {
-        val fields = collectDynamicTree(dynamic).flatMap { item -> item.filterableTextFields() }
-        if (fields.isEmpty()) return false
-
-        return when (rule.matcher) {
-            DynamicFilterMatcher.KEYWORD -> fields.any { field -> field.contains(rule.value, ignoreCase = true) }
-            DynamicFilterMatcher.REGEX -> runCatching {
-                val regex = Regex(rule.value)
-                fields.any { field -> regex.containsMatchIn(field) }
+    public fun matches(update: SourceUpdate, condition: FilterCondition): Boolean {
+        return when (condition) {
+            is FilterCondition.HasAttachmentKind -> hasAttachmentKind(update, condition.kind)
+            is FilterCondition.TextContains -> filterableTextFields(update).any {
+                it.contains(condition.value, ignoreCase = condition.ignoreCase)
+            }
+            is FilterCondition.TextRegex -> runCatching {
+                val regex = Regex(condition.pattern)
+                filterableTextFields(update).any { regex.containsMatchIn(it) }
             }.getOrDefault(false)
-            DynamicFilterMatcher.HAS_ELEMENT -> false
+            is FilterCondition.HasReference -> {
+                val payload = update.payload as? DynamicPayload ?: return false
+                payload.references.any { reference -> condition.kind == null || reference.kind == condition.kind }
+            }
+            is FilterCondition.AnyOf -> condition.conditions.any { matches(update, it) }
+            is FilterCondition.AllOf -> condition.conditions.all { matches(update, it) }
+            is FilterCondition.Not -> !matches(update, condition.condition)
         }
     }
 
-    private fun collectDynamicTree(dynamic: Dynamic): List<Dynamic> {
-        val items = mutableListOf<Dynamic>()
-        val seenKeys = mutableSetOf<String>()
-
-        fun visit(item: Dynamic, depth: Int) {
-            if (depth > MAX_ORIGIN_DEPTH) return
-            val key = "${item.platform.id}:${item.publisher.externalId}:${item.dynamicId}"
-            if (!seenKeys.add(key)) return
-            items += item
-            item.references
-                .mapNotNull { it.update }
-                .forEach { reference -> visit(reference, depth + 1) }
-        }
-
-        visit(dynamic, 0)
-        return items
+    private fun hasAttachmentKind(update: SourceUpdate, kind: DynamicAttachmentKind): Boolean {
+        val payload = update.payload as? DynamicPayload ?: return false
+        return payload.attachments.any { it.kind == kind }
     }
 
-    private fun Dynamic.hasElement(element: DynamicElementType): Boolean {
-        return when (element) {
-            DynamicElementType.TEXT -> hasTextElement()
-            DynamicElementType.IMAGE -> attachments.any { it.kind == DynamicAttachmentKind.IMAGE }
-            DynamicElementType.VIDEO -> attachments.any { it.kind == DynamicAttachmentKind.VIDEO }
-            DynamicElementType.AUDIO -> attachments.any { it.kind == DynamicAttachmentKind.AUDIO }
-            DynamicElementType.CARD -> attachments.any { it.kind == DynamicAttachmentKind.CARD }
-            DynamicElementType.POLL -> attachments.any { it.kind == DynamicAttachmentKind.POLL }
-            DynamicElementType.TAG -> attachments.any { it.kind == DynamicAttachmentKind.TAG }
-            DynamicElementType.FILE -> attachments.any { it.kind == DynamicAttachmentKind.FILE }
-            DynamicElementType.ORIGIN -> references.isNotEmpty()
-        }
-    }
-
-    private fun Dynamic.hasTextElement(): Boolean {
-        return !title.isNullOrBlank() ||
-            labels.any { label -> label.text.isNotBlank() } ||
-            !content?.text.isNullOrBlank() ||
-            content?.contentNodes.orEmpty().any { node -> node.text.isNotBlank() }
-    }
-
-    private fun Dynamic.filterableTextFields(): List<String> {
+    private fun filterableTextFields(update: SourceUpdate): List<String> {
+        val payload = update.payload as? DynamicPayload ?: return emptyList()
         val fields = mutableListOf<String>()
-        title.addTo(fields)
-        labels.forEach { label -> label.text.addTo(fields) }
-        content?.text.addTo(fields)
-        content?.contentNodes.orEmpty().forEach { node -> node.text.addTo(fields) }
+        payload.title.addTo(fields)
+        payload.labels.forEach { label -> label.text.addTo(fields) }
+        payload.content?.plainText.addTo(fields)
+        payload.content?.nodes.orEmpty().forEach { node -> node.text.addTo(fields) }
 
-        attachments.forEach { attachment ->
+        payload.attachments.forEach { attachment ->
             when (attachment) {
-                is DynamicImageAttachment -> attachment.images.forEach { image ->
+                is ImageAttachment -> attachment.images.forEach { image ->
                     image.badge.addTo(fields)
                     image.alt.addTo(fields)
                     image.image.alt.addTo(fields)
                 }
-                is DynamicVideoAttachment -> {
+                is VideoAttachment -> {
                     attachment.title.addTo(fields)
                     attachment.description.addTo(fields)
                     attachment.badge.addTo(fields)
                     attachment.metrics.forEach { metric -> metric.display.addTo(fields) }
                 }
-                is DynamicAudioAttachment -> attachment.title.addTo(fields)
-                is DynamicCardAttachment -> attachment.addCardFieldsTo(fields)
-                is DynamicPollAttachment -> {
+                is AudioAttachment -> attachment.title.addTo(fields)
+                is CardAttachment -> {
+                    attachment.title.addTo(fields)
+                    attachment.description.addTo(fields)
+                    attachment.badge.addTo(fields)
+                    attachment.info.addTo(fields)
+                }
+                is PollAttachment -> {
                     attachment.title.addTo(fields)
                     attachment.options.forEach { option ->
                         option.text.addTo(fields)
                         option.displayVotes.addTo(fields)
                     }
                 }
-                is DynamicTagAttachment -> attachment.text.addTo(fields)
-                is DynamicFileAttachment -> {
+                is TagAttachment -> attachment.text.addTo(fields)
+                is FileAttachment -> {
                     attachment.name.addTo(fields)
-                    attachment.mimeType.addTo(fields)
+                    attachment.media.mimeType.addTo(fields)
                 }
-                is DynamicUnknownAttachment -> attachment.sourceType.addTo(fields)
+                is UnknownAttachment -> attachment.sourceType.addTo(fields)
             }
         }
         return fields
-    }
-
-    private fun DynamicCardAttachment.addCardFieldsTo(fields: MutableList<String>) {
-        title.addTo(fields)
-        description.addTo(fields)
-        badge.addTo(fields)
-        info.addTo(fields)
     }
 
     private fun String?.addTo(fields: MutableList<String>) {
         val value = this?.trim()?.takeIf { it.isNotBlank() } ?: return
         fields += value
     }
-
-    private const val MAX_ORIGIN_DEPTH: Int = 16
 }

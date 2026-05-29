@@ -1,0 +1,154 @@
+package top.colter.dynamic.core.repository
+
+import java.util.LinkedHashSet
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
+import org.jetbrains.exposed.v1.core.ResultRow
+import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.dao.id.EntityID
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.jdbc.deleteWhere
+import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.selectAll
+import org.jetbrains.exposed.v1.jdbc.transactions.transaction
+import org.jetbrains.exposed.v1.jdbc.update
+import top.colter.dynamic.core.data.SourceCursor
+import top.colter.dynamic.core.data.hasSeen
+import top.colter.dynamic.core.table.PublisherTable
+import top.colter.dynamic.core.table.SourceCursorTable
+import top.colter.dynamic.core.table.coreTableJson
+
+private val recentUpdateKeysSerializer = ListSerializer(String.serializer())
+
+public object SourceCursorRepository {
+    private const val MAX_RECENT_UPDATE_KEYS: Int = 50
+    private const val BASELINE_UPDATE_KEY_PREFIX: String = "__baseline__"
+
+    public fun find(
+        publisherId: Int,
+        sourceKey: String,
+        updateType: String,
+    ): SourceCursor? {
+        return transaction {
+            SourceCursorTable
+                .selectAll()
+                .where {
+                    (SourceCursorTable.publisherId eq EntityID(publisherId, PublisherTable)) and
+                        (SourceCursorTable.sourceKey eq sourceKey) and
+                        (SourceCursorTable.updateType eq updateType)
+                }
+                .firstOrNull()
+                ?.toSourceCursor()
+        }
+    }
+
+    public fun hasSeen(
+        publisherId: Int,
+        sourceKey: String,
+        updateType: String,
+        updateKey: String,
+    ): Boolean {
+        val state = find(publisherId, sourceKey, updateType) ?: return false
+        return state.hasSeen(updateKey)
+    }
+
+    public fun ensureBaseline(
+        publisherId: Int,
+        sourceKey: String,
+        updateType: String,
+        timestamp: Long,
+    ): SourceCursor {
+        find(publisherId, sourceKey, updateType)?.let { return it }
+        return markSeen(
+            publisherId = publisherId,
+            sourceKey = sourceKey,
+            updateType = updateType,
+            updateKey = "$BASELINE_UPDATE_KEY_PREFIX$timestamp",
+            timestamp = timestamp,
+        )
+    }
+
+    public fun markSeen(
+        publisherId: Int,
+        sourceKey: String,
+        updateType: String,
+        updateKey: String,
+        timestamp: Long,
+    ): SourceCursor {
+        require(PublisherRepository.findById(publisherId) != null) { "publisherId does not exist: $publisherId" }
+
+        val previous = find(publisherId, sourceKey, updateType)
+        val recentUpdateKeys = updateRecentUpdateKeys(previous, updateKey)
+        val updated = SourceCursor(
+            publisherId = publisherId,
+            sourceKey = sourceKey,
+            updateType = updateType,
+            lastSeenUpdateKey = updateKey,
+            lastSeenAtEpochSeconds = timestamp,
+            recentUpdateKeys = recentUpdateKeys,
+        )
+
+        transaction {
+            if (previous == null) {
+                SourceCursorTable.insert {
+                    it[SourceCursorTable.publisherId] = EntityID(updated.publisherId, PublisherTable)
+                    it[SourceCursorTable.sourceKey] = updated.sourceKey
+                    it[SourceCursorTable.updateType] = updated.updateType
+                    it[SourceCursorTable.lastSeenUpdateKey] = updated.lastSeenUpdateKey
+                    it[SourceCursorTable.lastSeenAt] = updated.lastSeenAtEpochSeconds
+                    it[SourceCursorTable.recentUpdateKeys] = encodeRecentUpdateKeys(updated.recentUpdateKeys)
+                }
+            } else {
+                SourceCursorTable.update({
+                    (SourceCursorTable.publisherId eq EntityID(publisherId, PublisherTable)) and
+                        (SourceCursorTable.sourceKey eq sourceKey) and
+                        (SourceCursorTable.updateType eq updateType)
+                }) {
+                    it[SourceCursorTable.lastSeenUpdateKey] = updated.lastSeenUpdateKey
+                    it[SourceCursorTable.lastSeenAt] = updated.lastSeenAtEpochSeconds
+                    it[SourceCursorTable.recentUpdateKeys] = encodeRecentUpdateKeys(updated.recentUpdateKeys)
+                }
+            }
+        }
+
+        return updated
+    }
+
+    public fun deleteByPublisherId(publisherId: Int): Boolean {
+        return transaction {
+            SourceCursorTable.deleteWhere {
+                SourceCursorTable.publisherId eq EntityID(publisherId, PublisherTable)
+            } > 0
+        }
+    }
+
+    private fun updateRecentUpdateKeys(previous: SourceCursor?, updateKey: String): List<String> {
+        val dedupe = LinkedHashSet(previous?.recentUpdateKeys ?: emptyList())
+        dedupe.add(updateKey)
+        while (dedupe.size > MAX_RECENT_UPDATE_KEYS) {
+            dedupe.remove(dedupe.first())
+        }
+        return dedupe.toList()
+    }
+}
+
+private fun encodeRecentUpdateKeys(keys: List<String>): String {
+    return coreTableJson.encodeToString(recentUpdateKeysSerializer, keys)
+}
+
+private fun decodeRecentUpdateKeys(value: String): List<String> {
+    if (value.isBlank()) return emptyList()
+    return coreTableJson.decodeFromString(recentUpdateKeysSerializer, value)
+}
+
+public fun ResultRow.toSourceCursor(): SourceCursor {
+    return SourceCursor(
+        publisherId = this[SourceCursorTable.publisherId].value,
+        sourceKey = this[SourceCursorTable.sourceKey],
+        updateType = this[SourceCursorTable.updateType],
+        lastSeenUpdateKey = this[SourceCursorTable.lastSeenUpdateKey],
+        lastSeenAtEpochSeconds = this[SourceCursorTable.lastSeenAt],
+        recentUpdateKeys = decodeRecentUpdateKeys(this[SourceCursorTable.recentUpdateKeys]),
+    )
+}
+
