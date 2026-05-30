@@ -2,6 +2,7 @@ package top.colter.dynamic.core.plugin
 
 import kotlinx.coroutines.CoroutineScope
 import top.colter.dynamic.core.config.ConfigService
+import top.colter.dynamic.core.config.PluginDataStore
 import top.colter.dynamic.core.data.CommandTarget
 import top.colter.dynamic.core.data.Message
 import top.colter.dynamic.core.data.MessageBatch
@@ -66,9 +67,12 @@ public data class PluginContext(
     val descriptor: PluginDescriptor,
     val eventBus: EventBus,
     val configService: ConfigService,
+    val dataStore: PluginDataStore,
     val scope: CoroutineScope,
     val taskScheduler: TaskScheduler,
     val sourceUpdatePublisher: SourceUpdatePublisher,
+    val sourceStateStore: SourceStateStore,
+    val subscriptionQueryService: SubscriptionQueryService,
 )
 
 public interface PublisherSourcePlugin : Plugin {

@@ -1,6 +1,6 @@
 # 插件开发指南
 
-主项目会从 `plugins/` 目录加载受信任的 JVM 插件 JAR。插件运行在主进程内，没有沙箱和依赖解析器；当前仍处于开发期，core 插件 API 必须精确匹配 `CORE_PLUGIN_API_VERSION`。
+主项目会从 `plugins/` 目录加载受信任的 JVM 插件 JAR。插件运行在主进程内，当前仍处于开发期，插件 API 版本必须精确匹配 `CORE_PLUGIN_API_VERSION`。
 
 ## plugin.yml
 
@@ -16,7 +16,7 @@ description: 通过 OneBot 发送消息并接收命令。
 author: dynamic-bot
 ```
 
-能力由实现的接口推导，不需要在描述文件中声明。
+能力由实现的接口推导，不需要在描述文件中声明能力列表。
 
 ## 生命周期
 
@@ -31,12 +31,44 @@ author: dynamic-bot
 
 - `pluginId` 和 `descriptor`
 - `eventBus`
-- `configService`
+- `configService`：用户可编辑配置，文件位于 `config/{configId}.yml`
+- `dataStore`：插件私有 YAML 状态，文件位于 `data/plugins/{pluginId}/{name}.yml`
 - 插件专属 `CoroutineScope`
 - 插件专属 `TaskScheduler`
 - `sourceUpdatePublisher`
+- `sourceStateStore`
+- `subscriptionQueryService`
 
 插件应把定时任务、网络连接和长时间工作挂到 context 提供的 scope 或 scheduler 上，便于主项目停止和重载。
+
+## 配置与私有数据
+
+配置和插件私有状态都使用 YAML，但语义和路径不同：
+
+- `ConfigService` 用于用户可编辑配置。实现 `ConfigurablePlugin` 后，配置会出现在后台配置页。
+- `PluginDataStore` 用于插件运行态、缓存、内部映射等私有数据。它不进入后台配置页，也不需要表单 schema。
+- 插件不应使用 `ConfigService` 存游标、缓存或临时状态。
+
+示例：
+
+```kotlin
+val config = context.configService.loadOrCreate(pluginId) { MyConfig() }
+context.configService.save(pluginId, config)
+
+val state = context.dataStore.loadOrCreate("state") { MyState() }
+context.dataStore.save("state", state.copy(lastSeen = "123"))
+```
+
+配置表单字段、校验错误和用户可见提示应使用中文。
+
+## 主项目领域服务
+
+插件不直接依赖 `top.colter.dynamic.core.repository.*` 或 `top.colter.dynamic.core.table.*`。需要主项目领域状态时使用 context 中的窄服务：
+
+- `sourceStateStore`：来源游标、直播状态等主链可观测来源状态。
+- `subscriptionQueryService`：查询 active 发布者和订阅目标快照。
+
+官方插件会通过测试禁止 `src/main` 直接 import core repository。
 
 ## 来源插件
 
@@ -85,9 +117,7 @@ override suspend fun sendMessage(request: MessageDeliveryRequest): MessageSendRe
 - `MessageSendResult.Failed(reason, retryable = true)`：主项目按投递配置重试。
 - `MessageSendResult.Failed(reason, retryable = false)`：主项目直接标记为终态失败。
 
-出口插件不再直接调用 `MessageDeliveryRepository`。
-
-命令回复使用 `sendCommandResult(CommandResultSendRequest)`，目前不进入持久化 outbox，但使用同一目标路由规则。
+出口插件不再直接调用 `MessageDeliveryRepository`。命令回复使用 `sendCommandResult(CommandResultSendRequest)`，目前不进入持久化 outbox，但使用同一目标路由规则。
 
 ## 其他扩展接口
 
@@ -96,18 +126,7 @@ override suspend fun sendMessage(request: MessageDeliveryRequest): MessageSendRe
 - `PublisherLoginProvider`：提供 Cookie 或二维码登录。
 - `DynamicLinkResolver`：解析并获取平台动态链接。
 - `CommandContributor`：贡献命令处理器。
-- `ConfigurablePlugin`：暴露配置表单和配置应用逻辑。
-
-## 配置
-
-插件使用 `context.configService` 读写 `config/<pluginId>.yml`：
-
-```kotlin
-val config = context.configService.loadOrCreate(pluginId) { MyConfig() }
-context.configService.save(pluginId, config)
-```
-
-配置表单字段、校验错误和用户可见提示应使用中文。
+- `ConfigurablePlugin`：暴露用户可编辑配置表单。
 
 ## 构建
 

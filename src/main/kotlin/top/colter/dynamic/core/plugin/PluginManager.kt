@@ -18,6 +18,7 @@ import top.colter.dynamic.core.command.CommandRegistry
 import top.colter.dynamic.core.config.ConfigService
 import top.colter.dynamic.core.config.ConfigurablePlugin
 import top.colter.dynamic.core.config.YamlConfigService
+import top.colter.dynamic.core.config.YamlPluginDataStore
 import top.colter.dynamic.core.event.CommandResultEvent
 import top.colter.dynamic.core.event.EventBusSourceUpdatePublisher
 import top.colter.dynamic.core.event.EventBus
@@ -35,6 +36,7 @@ import top.colter.dynamic.core.data.MessageDelivery
 import top.colter.dynamic.core.data.TargetAddress
 import java.io.File
 import java.net.URLClassLoader
+import java.nio.file.Paths
 import java.util.concurrent.ConcurrentHashMap
 
 private val logger = loggerFor<PluginManager>()
@@ -46,6 +48,9 @@ public class PluginManager(
     private val configService: ConfigService = YamlConfigService(),
     private val commandRegistry: CommandRegistry = CommandRegistry(),
     private val sourceUpdatePublisher: SourceUpdatePublisher = EventBusSourceUpdatePublisher(eventBus),
+    private val pluginDataDirPath: String = "data",
+    private val sourceStateStore: SourceStateStore = RepositorySourceStateStore,
+    private val subscriptionQueryService: SubscriptionQueryService = RepositorySubscriptionQueryService,
     private val sinkMaxConcurrency: Int = 4,
     private val shutdownDrainTimeoutMs: Long = 5000,
 ) {
@@ -426,9 +431,12 @@ public class PluginManager(
             descriptor = descriptor,
             eventBus = eventBus,
             configService = configService,
+            dataStore = YamlPluginDataStore(descriptor.id, Paths.get(pluginDataDirPath)),
             scope = pluginScope,
             taskScheduler = runtime.taskScheduler,
             sourceUpdatePublisher = sourceUpdatePublisher,
+            sourceStateStore = sourceStateStore,
+            subscriptionQueryService = subscriptionQueryService,
         )
 
         runCatching {

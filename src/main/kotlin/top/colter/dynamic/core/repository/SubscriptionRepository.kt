@@ -12,8 +12,10 @@ import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.jetbrains.exposed.v1.jdbc.update
 import top.colter.dynamic.core.data.EntityState
 import top.colter.dynamic.core.data.Publisher
+import top.colter.dynamic.core.data.PublisherSubscribers
 import top.colter.dynamic.core.data.Subscriber
 import top.colter.dynamic.core.data.Subscription
+import top.colter.dynamic.core.data.SubscriptionSubscriber
 import top.colter.dynamic.core.data.SubscriptionPolicy
 import top.colter.dynamic.core.event.SubscriptionChangedEvent
 import top.colter.dynamic.core.event.SubscriptionChangeType
@@ -21,16 +23,6 @@ import top.colter.dynamic.core.table.PublisherTable
 import top.colter.dynamic.core.table.SubscriberTable
 import top.colter.dynamic.core.table.SubscriptionTable
 import top.colter.dynamic.core.tools.nowInstant
-
-public data class SubscriptionSubscriber(
-    val subscription: Subscription,
-    val subscriber: Subscriber,
-)
-
-public data class PublisherSubscribers(
-    val publisher: Publisher,
-    val subscribers: List<Subscriber>,
-)
 
 public data class SubscriptionMutationResult(
     val changed: Boolean,

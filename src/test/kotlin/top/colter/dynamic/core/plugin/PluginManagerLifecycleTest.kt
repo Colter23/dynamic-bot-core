@@ -48,9 +48,17 @@ class PluginManagerLifecycleTest {
     @Test
     fun loadShouldInferCapabilitiesAndPassPluginContext() {
         val pluginDir = createTempDirectory("plugin-manager-capability").toFile()
+        val dataDir = createTempDirectory("plugin-manager-data")
         val eventBus = EventBus()
         val publisher = SourceUpdatePublisher { SourceUpdatePublishResult.ignored("test") }
-        val manager = PluginManager(pluginDirPath = pluginDir.path, eventBus = eventBus, sourceUpdatePublisher = publisher)
+        val manager = PluginManager(
+            pluginDirPath = pluginDir.path,
+            eventBus = eventBus,
+            sourceUpdatePublisher = publisher,
+            pluginDataDirPath = dataDir.toString(),
+            sourceStateStore = RepositorySourceStateStore,
+            subscriptionQueryService = RepositorySubscriptionQueryService,
+        )
         createPluginJar(
             pluginDir = pluginDir,
             id = "sink-plugin",
@@ -65,6 +73,9 @@ class PluginManagerLifecycleTest {
         assertEquals("sink-plugin", LifecycleRecordingPlugin.loadedContextPluginId)
         assertEquals(CORE_PLUGIN_API_VERSION, LifecycleRecordingPlugin.loadedContextApiVersion)
         assertSame(publisher, LifecycleRecordingPlugin.loadedSourceUpdatePublisher)
+        assertEquals(dataDir.resolve("sink-plugin"), LifecycleRecordingPlugin.loadedDataDir)
+        assertSame(RepositorySourceStateStore, LifecycleRecordingPlugin.loadedSourceStateStore)
+        assertSame(RepositorySubscriptionQueryService, LifecycleRecordingPlugin.loadedSubscriptionQueryService)
 
         val loaded = manager.getAllPlugins().single()
         assertEquals(setOf(PluginCapability.MESSAGE_SINK), loaded.capabilities)
@@ -292,6 +303,9 @@ class LifecycleRecordingPlugin : MessageSinkPlugin {
         loadedContextPluginId = context.pluginId
         loadedContextApiVersion = context.descriptor.apiVersion
         loadedSourceUpdatePublisher = context.sourceUpdatePublisher
+        loadedDataDir = context.dataStore.dataDir
+        loadedSourceStateStore = context.sourceStateStore
+        loadedSubscriptionQueryService = context.subscriptionQueryService
     }
 
     override suspend fun onStart() {
@@ -311,12 +325,18 @@ class LifecycleRecordingPlugin : MessageSinkPlugin {
         var loadedContextPluginId: String? = null
         var loadedContextApiVersion: String? = null
         var loadedSourceUpdatePublisher: SourceUpdatePublisher? = null
+        var loadedDataDir: java.nio.file.Path? = null
+        var loadedSourceStateStore: SourceStateStore? = null
+        var loadedSubscriptionQueryService: SubscriptionQueryService? = null
 
         fun reset() {
             calls.clear()
             loadedContextPluginId = null
             loadedContextApiVersion = null
             loadedSourceUpdatePublisher = null
+            loadedDataDir = null
+            loadedSourceStateStore = null
+            loadedSubscriptionQueryService = null
         }
     }
 }

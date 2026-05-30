@@ -105,6 +105,48 @@ class ConfigServiceTest {
     }
 
     @Test
+    fun deleteShouldRemoveConfigFile() {
+        val configService = service()
+        val pluginId = "test-config-delete"
+        configService.save(pluginId, TestConfig(123, false))
+
+        assertTrue(configService.delete(pluginId))
+        assertTrue(!configService.exists(pluginId))
+    }
+
+    @Test
+    fun pluginDataStoreShouldUsePluginScopedYamlFiles() {
+        val baseDir = createTempDirectory("plugin-data-store-test")
+        val dataStore = YamlPluginDataStore("test-plugin", baseDir)
+
+        val state = dataStore.loadOrCreate("state", TestConfig::class) { TestConfig(999, false) }
+        dataStore.save("state", state.copy(enabled = true))
+        val reloaded = dataStore.reload("state", TestConfig::class)
+
+        assertEquals(baseDir.resolve("test-plugin"), dataStore.dataDir)
+        assertEquals(baseDir.resolve("test-plugin").resolve("state.yml"), dataStore.resolvePath("state"))
+        assertEquals(999, reloaded.pollingIntervalMs)
+        assertEquals(true, reloaded.enabled)
+    }
+
+    @Test
+    fun pluginDataStoreShouldRejectUnsafeNames() {
+        val dataStore = YamlPluginDataStore("test-plugin", createTempDirectory("plugin-data-unsafe-test"))
+        assertFailsWith<IllegalArgumentException> {
+            dataStore.resolvePath("../state")
+        }
+        assertFailsWith<IllegalArgumentException> {
+            YamlPluginDataStore("../plugin", createTempDirectory("plugin-data-bad-plugin-test"))
+        }
+        assertFailsWith<IllegalArgumentException> {
+            YamlPluginDataStore("..", createTempDirectory("plugin-data-parent-segment-test"))
+        }
+        assertFailsWith<IllegalArgumentException> {
+            YamlPluginDataStore(".", createTempDirectory("plugin-data-current-segment-test"))
+        }
+    }
+
+    @Test
     fun reloadShouldRejectUnknownFields() {
         val configService = service()
         val pluginId = "test-config-unknown"

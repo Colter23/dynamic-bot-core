@@ -13,6 +13,16 @@ public data class Subscription(
     val policy: SubscriptionPolicy = SubscriptionPolicy.default(),
 )
 
+public data class SubscriptionSubscriber(
+    val subscription: Subscription,
+    val subscriber: Subscriber,
+)
+
+public data class PublisherSubscribers(
+    val publisher: Publisher,
+    val subscribers: List<Subscriber>,
+)
+
 @Serializable
 public data class SubscriptionPolicy(
     val updateSelectors: List<UpdateSelector> = listOf(UpdateSelector.default()),
