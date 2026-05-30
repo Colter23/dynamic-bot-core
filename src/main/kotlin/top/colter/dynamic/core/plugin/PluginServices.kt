@@ -1,11 +1,9 @@
 package top.colter.dynamic.core.plugin
 
-import top.colter.dynamic.core.data.Publisher
 import top.colter.dynamic.core.data.PublisherLiveStatus
 import top.colter.dynamic.core.data.PublisherSubscribers
 import top.colter.dynamic.core.data.SourceCursor
 import top.colter.dynamic.core.data.SourceEventType
-import top.colter.dynamic.core.data.Subscriber
 
 public interface SourceStateStore {
     public fun findCursor(
@@ -37,5 +35,5 @@ public interface SourceStateStore {
 public interface SubscriptionQueryService {
     public fun findActivePublisherWithSubscribersById(publisherId: Int): PublisherSubscribers?
 
-    public fun findActivePublishersWithSubscribersBySourcePlatform(platformId: String): Map<Publisher, List<Subscriber>>
+    public fun findActivePublishersWithSubscribersBySourcePlatform(platformId: String): List<PublisherSubscribers>
 }

@@ -20,8 +20,11 @@ public data class SubscriptionSubscriber(
 
 public data class PublisherSubscribers(
     val publisher: Publisher,
-    val subscribers: List<Subscriber>,
-)
+    val subscriptions: List<SubscriptionSubscriber>,
+) {
+    public val subscribers: List<Subscriber>
+        get() = subscriptions.map { it.subscriber }
+}
 
 @Serializable
 public data class SubscriptionPolicy(

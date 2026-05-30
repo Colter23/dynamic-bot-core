@@ -70,7 +70,7 @@ context.dataStore.save("state", state.copy(lastSeen = "123"))
 插件不直接依赖 `top.colter.dynamic.core.repository.*`、`top.colter.dynamic.core.table.*`、`top.colter.dynamic.repository.*`、`top.colter.dynamic.table.*`、`top.colter.dynamic.plugin.*` 或 `top.colter.dynamic.event.*`。需要主项目领域状态时使用 context 中的窄服务：
 
 - `sourceStateStore`：来源游标、直播状态等主链可观测来源状态。
-- `subscriptionQueryService`：查询 active 发布者和订阅目标快照。
+- `subscriptionQueryService`：查询 active 发布者、订阅目标和订阅策略快照。来源插件需要按事件类型决定是否轮询时，应读取 `PublisherSubscribers.subscriptions` 中的 `SubscriptionPolicy`，不要只按“有订阅者”判断。
 
 官方插件会通过测试禁止 `src/main` 和 `src/test` 直接 import runtime/storage 包。
 
