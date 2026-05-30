@@ -24,6 +24,13 @@ public data class ConfigFieldSpec(
     val max: Long? = null,
     val restartRequired: Boolean = false,
     val restartTarget: String? = null,
+    val visibleWhen: ConfigFieldVisibility? = null,
+)
+
+@Serializable
+public data class ConfigFieldVisibility(
+    val path: String,
+    val values: List<String> = emptyList(),
 )
 
 @Serializable
