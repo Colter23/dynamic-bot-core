@@ -11,7 +11,7 @@ id: onebot-gateway
 name: OneBot 网关插件
 version: 0.0.1
 mainClass: top.colter.dynamic.onebot.OneBotGatewayPlugin
-apiVersion: 3.0.0
+apiVersion: 4.0.0
 description: 通过 OneBot 发送消息并接收命令。
 author: dynamic-bot
 ```
@@ -30,16 +30,18 @@ author: dynamic-bot
 `PluginContext` 提供：
 
 - `pluginId` 和 `descriptor`
-- `eventBus`
 - `configService`：用户可编辑配置，文件位于 `config/{configId}.yml`
 - `dataStore`：插件私有 YAML 状态，文件位于 `data/plugins/{pluginId}/{name}.yml`
 - 插件专属 `CoroutineScope`
 - 插件专属 `TaskScheduler`
 - `sourceUpdatePublisher`
+- `commandPublisher`
 - `sourceStateStore`
 - `subscriptionQueryService`
 
 插件应把定时任务、网络连接和长时间工作挂到 context 提供的 scope 或 scheduler 上，便于主项目停止和重载。
+
+后端插件收到平台消息后，不直接广播内部事件，而是调用 `context.commandPublisher.publish(CommandPublishRequest(...))` 把原始命令文本提交给主项目。
 
 ## 配置与私有数据
 
@@ -63,12 +65,14 @@ context.dataStore.save("state", state.copy(lastSeen = "123"))
 
 ## 主项目领域服务
 
-插件不直接依赖 `top.colter.dynamic.core.repository.*` 或 `top.colter.dynamic.core.table.*`。需要主项目领域状态时使用 context 中的窄服务：
+`dynamic-bot-core` 只包含公共契约和数据模型，不包含 repository/table、插件加载器、事件总线、命令注册器、YAML 落盘实现或数据库实现。插件只依赖 `dynamic-bot-core:0.0.6` 时，从编译层面看不到主项目 runtime/storage 包。
+
+插件不直接依赖 `top.colter.dynamic.core.repository.*`、`top.colter.dynamic.core.table.*`、`top.colter.dynamic.repository.*`、`top.colter.dynamic.table.*`、`top.colter.dynamic.plugin.*` 或 `top.colter.dynamic.event.*`。需要主项目领域状态时使用 context 中的窄服务：
 
 - `sourceStateStore`：来源游标、直播状态等主链可观测来源状态。
 - `subscriptionQueryService`：查询 active 发布者和订阅目标快照。
 
-官方插件会通过测试禁止 `src/main` 直接 import core repository。
+官方插件会通过测试禁止 `src/main` 和 `src/test` 直接 import runtime/storage 包。
 
 ## 来源插件
 
@@ -93,7 +97,7 @@ if (result.accepted) {
 - `IGNORED`：没有可投递目标、被过滤或消息为空。
 - `FAILED`：主项目未能可靠接收，来源插件不应推进游标。
 
-旧的直接 `eventBus.broadcast(SourceUpdateEvent(...))` 只保留为测试/兼容辅助，不作为可靠主链入口。
+不要通过内部事件总线提交动态或消息。来源插件必须等待 `SourceUpdatePublisher.publish(...)` 的返回结果；只有结果不是 `FAILED` 时，才推进平台游标或保存已处理状态。
 
 ## 消息出口插件
 

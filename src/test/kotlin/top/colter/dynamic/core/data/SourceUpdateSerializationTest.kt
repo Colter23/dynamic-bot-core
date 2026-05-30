@@ -8,7 +8,7 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import top.colter.dynamic.core.table.coreTableJson
+import top.colter.dynamic.core.data.coreJson
 import top.colter.dynamic.core.testDynamicUpdate
 import top.colter.dynamic.core.testMedia
 
@@ -40,8 +40,8 @@ class SourceUpdateSerializationTest {
             sourceExtra = buildJsonObject { put("rawType", "DYNAMIC_TYPE_POLL") },
         )
 
-        val json = coreTableJson.encodeToString(update)
-        val decoded = coreTableJson.decodeFromString<SourceUpdate>(json)
+        val json = coreJson.encodeToString(update)
+        val decoded = coreJson.decodeFromString<SourceUpdate>(json)
 
         assertTrue("\"eventType\":\"dynamic.created\"" in json)
         assertTrue("\"type\":\"POLL\"" in json)
@@ -56,13 +56,13 @@ class SourceUpdateSerializationTest {
         val started = liveUpdate(SourceEventType.LIVE_STARTED, LiveStatus.OPEN)
         val ended = liveUpdate(SourceEventType.LIVE_ENDED, LiveStatus.CLOSE)
 
-        val startedJson = coreTableJson.encodeToString(started)
-        val endedJson = coreTableJson.encodeToString(ended)
+        val startedJson = coreJson.encodeToString(started)
+        val endedJson = coreJson.encodeToString(ended)
 
         assertTrue("\"eventType\":\"live.started\"" in startedJson)
         assertTrue("\"eventType\":\"live.ended\"" in endedJson)
-        assertEquals(SourceEventType.LIVE_STARTED, coreTableJson.decodeFromString<SourceUpdate>(startedJson).eventType)
-        assertEquals(SourceEventType.LIVE_ENDED, coreTableJson.decodeFromString<SourceUpdate>(endedJson).eventType)
+        assertEquals(SourceEventType.LIVE_STARTED, coreJson.decodeFromString<SourceUpdate>(startedJson).eventType)
+        assertEquals(SourceEventType.LIVE_ENDED, coreJson.decodeFromString<SourceUpdate>(endedJson).eventType)
     }
 
     @Test
@@ -77,11 +77,11 @@ class SourceUpdateSerializationTest {
             ),
         )
 
-        val json = coreTableJson.encodeToString(policy)
+        val json = coreJson.encodeToString(policy)
 
         assertTrue("\"eventTypes\":[\"dynamic.created\"]" in json)
         assertTrue("\"eventTypes\":[\"live.started\"]" in json)
-        assertEquals(policy, coreTableJson.decodeFromString<SubscriptionPolicy>(json))
+        assertEquals(policy, coreJson.decodeFromString<SubscriptionPolicy>(json))
     }
 
     private fun liveUpdate(eventType: SourceEventType, status: LiveStatus): SourceUpdate {

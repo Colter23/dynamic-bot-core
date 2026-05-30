@@ -1,6 +1,7 @@
 package top.colter.dynamic.core.plugin
 
 import kotlinx.coroutines.CoroutineScope
+import top.colter.dynamic.core.command.CommandPublisher
 import top.colter.dynamic.core.config.ConfigService
 import top.colter.dynamic.core.config.PluginDataStore
 import top.colter.dynamic.core.data.CommandTarget
@@ -10,9 +11,6 @@ import top.colter.dynamic.core.data.MessageDelivery
 import top.colter.dynamic.core.data.TargetKind
 import top.colter.dynamic.core.data.PlatformId
 import top.colter.dynamic.core.data.TargetAddress
-import top.colter.dynamic.core.event.CommandResultEvent
-import top.colter.dynamic.core.event.EventBus
-import top.colter.dynamic.core.event.MessageEvent
 import top.colter.dynamic.core.event.SourceUpdatePublisher
 import top.colter.dynamic.core.event.SubscriptionChangedEvent
 import top.colter.dynamic.core.task.TaskScheduler
@@ -65,11 +63,11 @@ public interface Plugin {
 public data class PluginContext(
     val pluginId: String,
     val descriptor: PluginDescriptor,
-    val eventBus: EventBus,
     val configService: ConfigService,
     val dataStore: PluginDataStore,
     val scope: CoroutineScope,
     val taskScheduler: TaskScheduler,
+    val commandPublisher: CommandPublisher,
     val sourceUpdatePublisher: SourceUpdatePublisher,
     val sourceStateStore: SourceStateStore,
     val subscriptionQueryService: SubscriptionQueryService,

@@ -15,4 +15,4 @@ public data class SubscriptionChangedEvent(
     val publisher: Publisher,
     val subscriber: Subscriber,
     val changedAtEpochSeconds: Long,
-) : Event
+)

@@ -32,6 +32,17 @@ public data class CommandInvocation(
     val role: CommandRole,
 )
 
+public data class CommandPublishRequest(
+    val sourcePlugin: String,
+    val context: CommandContext,
+    val rawText: String,
+    val traceId: String,
+)
+
+public fun interface CommandPublisher {
+    public suspend fun publish(request: CommandPublishRequest)
+}
+
 public interface CommandHandler {
     public val spec: CommandSpec
     public suspend fun handle(invocation: CommandInvocation): CommandExecutionResult

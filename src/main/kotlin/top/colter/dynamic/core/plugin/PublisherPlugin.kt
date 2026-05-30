@@ -17,7 +17,7 @@ public interface PublisherFollowPlugin : PublisherLookupPlugin {
 
     public suspend fun unfollowPublisher(userId: String): FollowActionResult = FollowActionResult(
         status = FollowActionStatus.UNSUPPORTED,
-        message = "unfollow is unsupported",
+        message = "不支持取消关注",
     )
 }
 

@@ -11,14 +11,14 @@ public interface PublisherLoginProvider : Plugin {
     public suspend fun checkLoginState(): PublisherLoginResult {
         return PublisherLoginResult(
             status = PublisherLoginStatus.UNSUPPORTED,
-            message = "login status check is unsupported",
+            message = "不支持登录状态检查",
         )
     }
 
     public suspend fun loginByCookie(cookie: String): PublisherLoginResult {
         return PublisherLoginResult(
             status = PublisherLoginStatus.UNSUPPORTED,
-            message = "cookie login is unsupported",
+            message = "不支持 Cookie 登录",
         )
     }
 
@@ -28,7 +28,7 @@ public interface PublisherLoginProvider : Plugin {
     ): PublisherLoginResult {
         return PublisherLoginResult(
             status = PublisherLoginStatus.UNSUPPORTED,
-            message = "QR code login is unsupported",
+            message = "不支持二维码登录",
         )
     }
 }

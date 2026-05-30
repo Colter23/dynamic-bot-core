@@ -42,4 +42,5 @@ bin/
 .DS_Store
 
 .kotlin
-config
+/config/
+/data/

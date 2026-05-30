@@ -31,7 +31,7 @@ public sealed interface TaskSchedule {
 
         public fun nextRunAfter(now: ZonedDateTime = ZonedDateTime.now(zone)): ZonedDateTime {
             return executionTime.timeToNextExecution(now).orElseThrow {
-                IllegalStateException("Unable to calculate next execution for cron expression: $expression")
+                IllegalStateException("无法计算 cron 表达式的下次执行时间：$expression")
             }.let { now.plus(it) }
         }
 

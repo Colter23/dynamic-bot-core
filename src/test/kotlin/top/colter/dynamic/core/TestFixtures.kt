@@ -1,12 +1,11 @@
 package top.colter.dynamic.core
 
-import kotlin.io.path.createTempDirectory
+import kotlinx.serialization.json.JsonObject
 import top.colter.dynamic.core.data.DynamicContent
 import top.colter.dynamic.core.data.DynamicPayload
 import top.colter.dynamic.core.data.EntityState
 import top.colter.dynamic.core.data.MediaKind
 import top.colter.dynamic.core.data.MediaRef
-import top.colter.dynamic.core.data.PlatformId
 import top.colter.dynamic.core.data.Publisher
 import top.colter.dynamic.core.data.PublisherInfo
 import top.colter.dynamic.core.data.PublisherKey
@@ -14,16 +13,7 @@ import top.colter.dynamic.core.data.PublisherKind
 import top.colter.dynamic.core.data.SourceEventType
 import top.colter.dynamic.core.data.SourcePayload
 import top.colter.dynamic.core.data.SourceUpdate
-import top.colter.dynamic.core.data.TargetAddress
-import top.colter.dynamic.core.data.TargetKind
 import top.colter.dynamic.core.data.UpdateKey
-import top.colter.dynamic.core.repository.PersistenceManager
-import kotlinx.serialization.json.JsonObject
-
-fun initTestDatabase(prefix: String) {
-    val tempDir = createTempDirectory(prefix).toFile()
-    PersistenceManager.init(tempDir.resolve("test.db").path)
-}
 
 fun testMedia(
     uri: String,
@@ -71,22 +61,6 @@ fun testPublisher(
     pendant = pendant,
     createTime = 1L,
     createUser = 1,
-)
-
-fun testTargetAddress(
-    platformId: String = "onebot",
-    kind: TargetKind = TargetKind.GROUP,
-    externalId: String = "100",
-    scopeId: String? = null,
-    threadId: String? = null,
-    accountId: String? = null,
-): TargetAddress = TargetAddress(
-    platformId = PlatformId.of(platformId),
-    kind = kind,
-    externalId = externalId,
-    scopeId = scopeId,
-    threadId = threadId,
-    accountId = accountId,
 )
 
 fun testDynamicUpdate(

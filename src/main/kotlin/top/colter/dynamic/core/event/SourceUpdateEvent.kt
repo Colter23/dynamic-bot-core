@@ -3,13 +3,6 @@ package top.colter.dynamic.core.event
 import top.colter.dynamic.core.data.SourceUpdate
 import top.colter.dynamic.core.data.Subscriber
 
-public data class SourceUpdateEvent(
-    val sourcePlugin: String,
-    val update: SourceUpdate,
-    val deliveryTarget: Subscriber? = null,
-    val deliveryTag: String? = null,
-) : Event
-
 public data class SourceUpdatePublishRequest(
     val sourcePlugin: String,
     val update: SourceUpdate,
@@ -49,20 +42,4 @@ public data class SourceUpdatePublishResult(
 
 public fun interface SourceUpdatePublisher {
     public suspend fun publish(request: SourceUpdatePublishRequest): SourceUpdatePublishResult
-}
-
-public class EventBusSourceUpdatePublisher(
-    private val eventBus: EventBus,
-) : SourceUpdatePublisher {
-    override suspend fun publish(request: SourceUpdatePublishRequest): SourceUpdatePublishResult {
-        eventBus.broadcast(
-            SourceUpdateEvent(
-                sourcePlugin = request.sourcePlugin,
-                update = request.update,
-                deliveryTarget = request.deliveryTarget,
-                deliveryTag = request.deliveryTag,
-            ),
-        )
-        return SourceUpdatePublishResult.enqueued(0, "来源更新已广播")
-    }
 }
