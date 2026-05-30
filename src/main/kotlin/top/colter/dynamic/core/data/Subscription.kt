@@ -25,44 +25,39 @@ public data class PublisherSubscribers(
 
 @Serializable
 public data class SubscriptionPolicy(
-    val updateSelectors: List<UpdateSelector> = listOf(UpdateSelector.default()),
-    val mentionRules: List<MentionRule> = emptyList(),
-    val templateId: String? = null,
-    val filtersEnabled: Boolean = true,
+    val enabledEvents: Set<SubscriptionEventKind> = setOf(SubscriptionEventKind.DYNAMIC),
+    val mentionAllEvents: Set<SubscriptionEventKind> = emptySet(),
 ) {
+    public fun accepts(update: SourceUpdate): Boolean {
+        val kind = SubscriptionEventKind.from(update.eventType) ?: return false
+        return kind in enabledEvents
+    }
+
+    public fun shouldMentionAll(update: SourceUpdate): Boolean {
+        val kind = SubscriptionEventKind.from(update.eventType) ?: return false
+        return kind in mentionAllEvents
+    }
+
     public companion object {
         public fun default(): SubscriptionPolicy = SubscriptionPolicy()
     }
 }
 
 @Serializable
-public data class UpdateSelector(
-    val eventTypes: Set<SourceEventType> = emptySet(),
-    val attachmentKinds: Set<DynamicAttachmentKind> = emptySet(),
-) {
-    public fun matches(update: SourceUpdate): Boolean {
-        if (eventTypes.isNotEmpty() && update.eventType !in eventTypes) return false
-        if (attachmentKinds.isNotEmpty()) {
-            val payload = update.payload as? DynamicPayload ?: return false
-            if (payload.attachments.none { it.kind in attachmentKinds }) return false
-        }
-        return true
-    }
+public enum class SubscriptionEventKind {
+    DYNAMIC,
+    LIVE_STARTED,
+    LIVE_ENDED,
+    ;
 
     public companion object {
-        public fun default(): UpdateSelector = UpdateSelector(eventTypes = setOf(SourceEventType.DYNAMIC_CREATED))
-        public fun any(): UpdateSelector = UpdateSelector()
+        public fun from(eventType: SourceEventType): SubscriptionEventKind? {
+            return when (eventType) {
+                SourceEventType.DYNAMIC_CREATED -> DYNAMIC
+                SourceEventType.LIVE_STARTED -> LIVE_STARTED
+                SourceEventType.LIVE_ENDED -> LIVE_ENDED
+                else -> null
+            }
+        }
     }
-}
-
-@Serializable
-public data class MentionRule(
-    val selector: UpdateSelector,
-    val mode: MentionMode,
-)
-
-@Serializable
-public enum class MentionMode {
-    NONE,
-    MENTION_ALL,
 }

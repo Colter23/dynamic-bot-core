@@ -68,19 +68,14 @@ class SourceUpdateSerializationTest {
     @Test
     fun subscriptionPolicyShouldSerializeEventTypeValues() {
         val policy = SubscriptionPolicy(
-            updateSelectors = listOf(UpdateSelector(eventTypes = setOf(SourceEventType.DYNAMIC_CREATED))),
-            mentionRules = listOf(
-                MentionRule(
-                    selector = UpdateSelector(eventTypes = setOf(SourceEventType.LIVE_STARTED)),
-                    mode = MentionMode.MENTION_ALL,
-                ),
-            ),
+            enabledEvents = setOf(SubscriptionEventKind.DYNAMIC, SubscriptionEventKind.LIVE_STARTED),
+            mentionAllEvents = setOf(SubscriptionEventKind.LIVE_STARTED),
         )
 
         val json = coreJson.encodeToString(policy)
 
-        assertTrue("\"eventTypes\":[\"dynamic.created\"]" in json)
-        assertTrue("\"eventTypes\":[\"live.started\"]" in json)
+        assertTrue("\"enabledEvents\":[\"DYNAMIC\",\"LIVE_STARTED\"]" in json)
+        assertTrue("\"mentionAllEvents\":[\"LIVE_STARTED\"]" in json)
         assertEquals(policy, coreJson.decodeFromString<SubscriptionPolicy>(json))
     }
 

@@ -7,18 +7,9 @@ import kotlinx.serialization.Serializable
 public data class DynamicFilterRule(
     val id: Int,
     val subscriptionId: Int,
-    val action: FilterAction,
     val condition: FilterCondition,
-    val priority: Int = 0,
-    val enabled: Boolean = true,
     val createdAtEpochSeconds: Long,
 )
-
-@Serializable
-public enum class FilterAction {
-    BLOCK,
-    ALLOW,
-}
 
 @Serializable
 public sealed interface FilterCondition {
@@ -45,23 +36,5 @@ public sealed interface FilterCondition {
     @SerialName("HAS_REFERENCE")
     public data class HasReference(
         val kind: DynamicReferenceKind? = null,
-    ) : FilterCondition
-
-    @Serializable
-    @SerialName("ANY_OF")
-    public data class AnyOf(
-        val conditions: List<FilterCondition>,
-    ) : FilterCondition
-
-    @Serializable
-    @SerialName("ALL_OF")
-    public data class AllOf(
-        val conditions: List<FilterCondition>,
-    ) : FilterCondition
-
-    @Serializable
-    @SerialName("NOT")
-    public data class Not(
-        val condition: FilterCondition,
     ) : FilterCondition
 }
