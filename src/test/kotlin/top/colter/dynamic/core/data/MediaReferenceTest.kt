@@ -12,16 +12,18 @@ class MediaReferenceTest {
         val origin = testDynamicUpdate(
             externalId = "origin-1",
             payload = DynamicPayload(
-                content = DynamicContent(
-                    listOf(
-                        DynamicContentNodeEmoji(
-                            text = "[origin]",
-                            image = testMedia("https://example.com/origin-emoji.png", MediaKind.EMOJI),
+                blocks = listOf(
+                    TextBlock(
+                        DynamicContent(
+                            listOf(
+                                DynamicContentNodeEmoji(
+                                    text = "[origin]",
+                                    image = testMedia("https://example.com/origin-emoji.png", MediaKind.EMOJI),
+                                ),
+                            ),
                         ),
                     ),
-                ),
-                attachments = listOf(
-                    ImageAttachment(
+                    ImageGridBlock(
                         images = listOf(
                             ImageItem(testMedia("https://example.com/origin-image.png", MediaKind.IMAGE)),
                         ),
@@ -36,43 +38,51 @@ class MediaReferenceTest {
                 pendant = testMedia("https://example.com/pendant.png", MediaKind.AVATAR),
             ),
             payload = DynamicPayload(
-                content = DynamicContent(
-                    listOf(
-                        DynamicContentNodeEmoji(
-                            text = "[doge]",
-                            image = testMedia("https://example.com/emoji.png", MediaKind.EMOJI),
-                        ),
-                        DynamicContentNodeLink(
-                            text = "link",
-                            icon = testMedia("https://example.com/link.png", MediaKind.IMAGE),
+                blocks = listOf(
+                    TextBlock(
+                        DynamicContent(
+                            listOf(
+                                DynamicContentNodeEmoji(
+                                    text = "[doge]",
+                                    image = testMedia("https://example.com/emoji.png", MediaKind.EMOJI),
+                                ),
+                                DynamicContentNodeLink(
+                                    text = "link",
+                                    icon = testMedia("https://example.com/link.png", MediaKind.IMAGE),
+                                ),
+                            ),
                         ),
                     ),
-                ),
-                attachments = listOf(
-                    ImageAttachment(
+                    ImageGridBlock(
                         images = listOf(
                             ImageItem(testMedia("https://example.com/image.png", MediaKind.IMAGE)),
                         ),
                     ),
-                    VideoAttachment(
-                        id = "BV1",
-                        title = "video",
-                        cover = testMedia("https://example.com/video-cover.png", MediaKind.COVER),
-                        mediaUri = "https://example.com/video.mp4",
+                    MediaCardBlock(
+                        style = MediaCardStyle.LARGE,
+                        card = DynamicMediaCard(
+                            kind = DynamicMediaCardKind.VIDEO,
+                            id = "BV1",
+                            title = "video",
+                            cover = testMedia("https://example.com/video-cover.png", MediaKind.COVER),
+                            mediaUri = "https://example.com/video.mp4",
+                        ),
                     ),
-                    CardAttachment(
-                        cardKind = "article",
-                        title = "card",
-                        cover = testMedia("https://example.com/card-cover.png", MediaKind.COVER),
+                    MediaCardBlock(
+                        style = MediaCardStyle.LARGE,
+                        card = DynamicMediaCard(
+                            kind = DynamicMediaCardKind.ARTICLE,
+                            sourceKind = "article",
+                            title = "card",
+                            cover = testMedia("https://example.com/card-cover.png", MediaKind.COVER),
+                        ),
                     ),
-                    PollAttachment(
+                    PollBlock(
                         title = "poll",
                         options = listOf(PollOption(text = "A")),
                     ),
-                ),
-                references = listOf(
-                    SourceUpdateReference(
-                        kind = DynamicReferenceKind.ORIGIN,
+                    RepostBlock(
+                        referenceKind = DynamicReferenceKind.ORIGIN,
                         key = origin.key,
                         embedded = origin,
                     ),

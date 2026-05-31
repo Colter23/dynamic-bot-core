@@ -99,6 +99,16 @@ if (result.accepted) {
 
 不要通过内部事件总线提交动态或消息。来源插件必须等待 `SourceUpdatePublisher.publish(...)` 的返回结果；只有结果不是 `FAILED` 时，才推进平台游标或保存已处理状态。
 
+### 动态内容模型
+
+`DynamicPayload` 使用有序 `blocks` 表达动态正文。来源插件应按平台原始展示顺序构造块，而不是把文字、媒体、转发分别塞进独立列表。
+
+- 文字使用 `TextBlock(DynamicContent(...))`，富文本节点可表达表情、链接、@ 和话题。
+- 图片组使用 `ImageGridBlock`。
+- 视频、专栏、直播、商品、普通链接等统一使用 `MediaCardBlock(DynamicMediaCard(...), style)`；`style` 必须由来源插件明确给出，可选 `LARGE`、`SMALL`、`MINI`。
+- 转发/引用使用 `RepostBlock`，其中 `embedded` 可携带已转换后的原动态。
+- 附加卡片放在 `blocks` 末尾，并设置 `role = ADDITIONAL`。
+
 ## 消息出口插件
 
 消息出口插件实现 `MessageSinkPlugin`。主项目会把每个目标拆成独立 `MessageDeliveryRequest`，并只路由到唯一匹配的 active sink：

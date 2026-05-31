@@ -53,32 +53,31 @@ private fun SourcePayload.mediaReferences(): List<MediaReference> {
 }
 
 private fun DynamicPayload.mediaReferences(): List<MediaReference> = buildList {
-    content?.nodes.orEmpty().forEach { node ->
-        when (node) {
-            is DynamicContentNodeEmoji -> node.image?.let { add(it.asReference(MediaKind.EMOJI)) }
-            is DynamicContentNodeLink -> node.icon?.let { add(it.asReference(MediaKind.IMAGE)) }
-            else -> Unit
-        }
-    }
-    attachments.forEach { attachment ->
-        addAll(attachment.mediaReferences())
-    }
-    references.mapNotNull { it.embedded }.forEach { embedded ->
-        addAll(embedded.mediaReferences())
-    }
+    blocks.forEach { block -> addAll(block.mediaReferences()) }
 }
 
-private fun DynamicAttachment.mediaReferences(): List<MediaReference> {
+private fun DynamicBlock.mediaReferences(): List<MediaReference> {
     return when (this) {
-        is ImageAttachment -> images.map { it.image.asReference(MediaKind.IMAGE) }
-        is VideoAttachment -> listOfNotNull(
-            cover?.asReference(MediaKind.COVER),
-            mediaUri?.takeIf { it.isNotBlank() }?.let {
+        is TextBlock -> content.mediaReferences()
+        is ImageGridBlock -> images.map { it.image.asReference(MediaKind.IMAGE) }
+        is MediaCardBlock -> listOfNotNull(
+            card.cover?.asReference(MediaKind.COVER),
+            card.mediaUri?.takeIf { it.isNotBlank() }?.let {
                 MediaRef(uri = it, kind = MediaKind.VIDEO).asReference(MediaKind.VIDEO)
             },
         )
-        is CardAttachment -> listOfNotNull(cover?.asReference(MediaKind.COVER))
-        is PollAttachment -> emptyList()
+        is PollBlock -> emptyList()
+        is RepostBlock -> embedded?.mediaReferences().orEmpty()
+    }
+}
+
+private fun DynamicContent.mediaReferences(): List<MediaReference> {
+    return nodes.mapNotNull { node ->
+        when (node) {
+            is DynamicContentNodeEmoji -> node.image?.asReference(MediaKind.EMOJI)
+            is DynamicContentNodeLink -> node.icon?.asReference(MediaKind.IMAGE)
+            else -> null
+        }
     }
 }
 

@@ -25,14 +25,6 @@ public data class DynamicMetric(
 )
 
 @Serializable
-public data class SourceUpdateReference(
-    val kind: DynamicReferenceKind,
-    val key: UpdateKey,
-    val link: String? = null,
-    val embedded: SourceUpdate? = null,
-)
-
-@Serializable
 public enum class DynamicReferenceKind {
     REPOST,
     QUOTE,

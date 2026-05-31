@@ -29,10 +29,8 @@ public sealed interface SourcePayload
 public data class DynamicPayload(
     val labels: List<DynamicLabel> = emptyList(),
     val title: String? = null,
-    val content: DynamicContent? = null,
-    val attachments: List<DynamicAttachment> = emptyList(),
+    val blocks: List<DynamicBlock> = emptyList(),
     val metrics: List<DynamicMetric> = emptyList(),
-    val references: List<SourceUpdateReference> = emptyList(),
 ) : SourcePayload
 
 @Serializable

@@ -17,21 +17,19 @@ class SourceUpdateSerializationTest {
     fun shouldSerializeDynamicPollAndEmbeddedOriginReference() {
         val origin = testDynamicUpdate(
             externalId = "origin-1",
-            payload = DynamicPayload(content = DynamicContent.text("origin")),
+            payload = DynamicPayload(blocks = listOf(TextBlock(DynamicContent.text("origin")))),
         )
         val update = testDynamicUpdate(
             payload = DynamicPayload(
-                attachments = listOf(
-                    PollAttachment(
+                blocks = listOf(
+                    PollBlock(
                         id = "vote-1",
                         title = "vote",
                         options = listOf(PollOption(id = "a", text = "A", votes = 10)),
                         status = PollStatus.OPEN,
                     ),
-                ),
-                references = listOf(
-                    SourceUpdateReference(
-                        kind = DynamicReferenceKind.ORIGIN,
+                    RepostBlock(
+                        referenceKind = DynamicReferenceKind.ORIGIN,
                         key = origin.key,
                         embedded = origin,
                     ),
@@ -47,8 +45,43 @@ class SourceUpdateSerializationTest {
         assertTrue("\"type\":\"POLL\"" in json)
         assertTrue("\"sourceExtra\":{\"rawType\":\"DYNAMIC_TYPE_POLL\"}" in json)
         val payload = assertIs<DynamicPayload>(decoded.payload)
-        assertIs<PollAttachment>(payload.attachments.single())
-        assertEquals("origin-1", payload.references.single().embedded?.key?.externalId)
+        assertIs<PollBlock>(payload.blocks[0])
+        assertEquals("origin-1", assertIs<RepostBlock>(payload.blocks[1]).embedded?.key?.externalId)
+    }
+
+    @Test
+    fun shouldSerializeImageAndMediaCardBlocks() {
+        val update = testDynamicUpdate(
+            payload = DynamicPayload(
+                blocks = listOf(
+                    TextBlock(DynamicContent.text("hello")),
+                    ImageGridBlock(
+                        images = listOf(ImageItem(testMedia("https://example.com/pic.png", MediaKind.IMAGE))),
+                    ),
+                    MediaCardBlock(
+                        style = MediaCardStyle.SMALL,
+                        card = DynamicMediaCard(
+                            kind = DynamicMediaCardKind.VIDEO,
+                            sourceKind = "bilibili.major.video",
+                            id = "BV1",
+                            title = "video",
+                            cover = testMedia("https://example.com/cover.png", MediaKind.COVER),
+                            durationSeconds = 60,
+                            link = "https://www.bilibili.com/video/BV1",
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        val decoded = coreJson.decodeFromString<SourceUpdate>(coreJson.encodeToString(update))
+        val payload = assertIs<DynamicPayload>(decoded.payload)
+
+        assertIs<TextBlock>(payload.blocks[0])
+        assertIs<ImageGridBlock>(payload.blocks[1])
+        val card = assertIs<MediaCardBlock>(payload.blocks[2])
+        assertEquals(MediaCardStyle.SMALL, card.style)
+        assertEquals(DynamicBlockKind.VIDEO, card.blockKind)
     }
 
     @Test

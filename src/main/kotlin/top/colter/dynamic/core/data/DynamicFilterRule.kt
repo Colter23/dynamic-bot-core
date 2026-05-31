@@ -14,9 +14,9 @@ public data class DynamicFilterRule(
 @Serializable
 public sealed interface FilterCondition {
     @Serializable
-    @SerialName("HAS_ATTACHMENT_KIND")
-    public data class HasAttachmentKind(
-        val kind: DynamicAttachmentKind,
+    @SerialName("HAS_BLOCK_KIND")
+    public data class HasBlockKind(
+        val kind: DynamicBlockKind,
     ) : FilterCondition
 
     @Serializable
