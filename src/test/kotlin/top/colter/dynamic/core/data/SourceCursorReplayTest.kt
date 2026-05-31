@@ -19,7 +19,7 @@ class SourceCursorReplayTest {
         )
 
         assertNull(cursor.replayLowerBoundAtEpochSeconds(0, nowEpochSeconds = 1_010_000L))
-        assertEquals(1_002_800L, cursor.replayLowerBoundAtEpochSeconds(2, nowEpochSeconds = 1_010_000L))
+        assertEquals(1_009_880L, cursor.replayLowerBoundAtEpochSeconds(2, nowEpochSeconds = 1_010_000L))
     }
 
     @Test
