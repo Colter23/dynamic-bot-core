@@ -23,4 +23,5 @@ public data class PlatformDrawAssetDescriptor(
 public object PlatformDrawAssetKeys {
     public const val DEFAULT_HEADER: String = "default.header"
     public const val PRIMARY_LOGO: String = "logo.primary"
+    public const val TEXT_LOGO: String = "logo.wordmark"
 }
