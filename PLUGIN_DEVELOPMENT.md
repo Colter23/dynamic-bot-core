@@ -17,6 +17,21 @@ author: dynamic-bot
 ```
 
 能力由实现的接口推导，不需要在描述文件中声明能力列表。
+如果插件需要提供平台专属绘图资源，可以在 `plugin.yml` 中声明静态资源。主项目会按 `platformId + key` 解析，不会把插件资源路径写入动态或发布者数据：
+```yaml
+drawAssets:
+  - platformId: bilibili
+    key: default.header
+    kind: DEFAULT_HEADER
+    resourcePath: draw/bilibili/header/default.png
+  - platformId: bilibili
+    key: avatarBadge.official.individual
+    kind: AVATAR_BADGE
+    resourcePath: draw/bilibili/avatar-badge/official-individual.svg
+    mimeType: image/svg+xml
+```
+
+发布者头像右下角角标使用 `PublisherInfo.avatarBadgeKey` 表达，例如 `avatarBadge.official.individual`；默认头图和 Logo 使用标准 key：`default.header`、`logo.primary`。
 
 ## 生命周期
 

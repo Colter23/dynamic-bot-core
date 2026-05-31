@@ -9,8 +9,12 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import top.colter.dynamic.core.data.coreJson
+import top.colter.dynamic.core.plugin.PluginDescriptor
+import top.colter.dynamic.core.plugin.PlatformDrawAssetDescriptor
+import top.colter.dynamic.core.plugin.PlatformDrawAssetKind
 import top.colter.dynamic.core.testDynamicUpdate
 import top.colter.dynamic.core.testMedia
+import top.colter.dynamic.core.testPublisherInfo
 
 class SourceUpdateSerializationTest {
     @Test
@@ -82,6 +86,41 @@ class SourceUpdateSerializationTest {
         val card = assertIs<MediaCardBlock>(payload.blocks[2])
         assertEquals(MediaCardStyle.SMALL, card.style)
         assertEquals(DynamicBlockKind.VIDEO, card.blockKind)
+    }
+
+    @Test
+    fun shouldSerializePublisherAvatarBadgeKey() {
+        val update = testDynamicUpdate(
+            publisher = testPublisherInfo(avatarBadgeKey = "avatarBadge.official.individual"),
+        )
+
+        val json = coreJson.encodeToString(update)
+        val decoded = coreJson.decodeFromString<SourceUpdate>(json)
+
+        assertTrue("\"avatarBadgeKey\":\"avatarBadge.official.individual\"" in json)
+        assertEquals("avatarBadge.official.individual", decoded.publisher.avatarBadgeKey)
+    }
+
+    @Test
+    fun pluginDescriptorShouldCarryDrawAssets() {
+        val descriptor = PluginDescriptor(
+            id = "bilibili-publisher",
+            name = "Bilibili",
+            version = "1.0.0",
+            mainClass = "example.Plugin",
+            drawAssets = listOf(
+                PlatformDrawAssetDescriptor(
+                    platformId = "bilibili",
+                    key = "default.header",
+                    kind = PlatformDrawAssetKind.DEFAULT_HEADER,
+                    resourcePath = "draw/bilibili/header.png",
+                    mimeType = "image/png",
+                ),
+            ),
+        )
+
+        assertEquals("default.header", descriptor.drawAssets.single().key)
+        assertEquals(PlatformDrawAssetKind.DEFAULT_HEADER, descriptor.drawAssets.single().kind)
     }
 
     @Test

@@ -10,4 +10,5 @@ public data class PluginDescriptor(
     val apiVersion: String = CORE_PLUGIN_API_VERSION,
     val description: String = "",
     val author: String = "",
+    val drawAssets: List<PlatformDrawAssetDescriptor> = emptyList(),
 )

@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
 public data class PublisherInfo(
     val key: PublisherKey,
     val name: String,
-    val official: String? = null,
+    val avatarBadgeKey: String? = null,
     val state: EntityState = EntityState.ACTIVE,
     @MediaType(MediaKind.AVATAR)
     val avatar: MediaRef,
@@ -30,7 +30,7 @@ public data class Publisher(
     val id: Int,
     val key: PublisherKey,
     val name: String,
-    val official: String? = null,
+    val avatarBadgeKey: String? = null,
     val state: EntityState = EntityState.ACTIVE,
     @MediaType(MediaKind.AVATAR)
     val avatar: MediaRef,
@@ -53,7 +53,7 @@ public data class Publisher(
     public fun toInfo(): PublisherInfo = PublisherInfo(
         key = key,
         name = name,
-        official = official,
+        avatarBadgeKey = avatarBadgeKey,
         state = state,
         avatar = avatar,
         banner = banner,
