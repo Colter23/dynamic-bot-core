@@ -37,6 +37,11 @@ public data class CommandResultSendRequest(
     val inReplyTo: String,
 )
 
+public data class MessageRecallRequest(
+    val target: TargetAddress,
+    val sinkMessageId: String,
+)
+
 public sealed interface MessageSendResult {
     public data class Sent(
         val sinkMessageId: String? = null,
@@ -50,6 +55,22 @@ public sealed interface MessageSendResult {
     public companion object {
         public fun sent(sinkMessageId: String? = null): MessageSendResult = Sent(sinkMessageId)
         public fun failed(reason: String, retryable: Boolean = true): MessageSendResult = Failed(reason, retryable)
+    }
+}
+
+public sealed interface MessageRecallResult {
+    public data object Recalled : MessageRecallResult
+
+    public data class Failed(
+        val reason: String,
+    ) : MessageRecallResult
+
+    public data object Unsupported : MessageRecallResult
+
+    public companion object {
+        public fun recalled(): MessageRecallResult = Recalled
+        public fun failed(reason: String): MessageRecallResult = Failed(reason)
+        public fun unsupported(): MessageRecallResult = Unsupported
     }
 }
 
@@ -88,6 +109,8 @@ public interface MessageSinkPlugin : Plugin {
     public suspend fun sendMessage(request: MessageDeliveryRequest): MessageSendResult = MessageSendResult.sent()
 
     public suspend fun sendCommandResult(request: CommandResultSendRequest): MessageSendResult = MessageSendResult.sent()
+
+    public suspend fun recallMessage(request: MessageRecallRequest): MessageRecallResult = MessageRecallResult.unsupported()
 
     public suspend fun listMessageTargets(kind: TargetKind? = null): List<MessageTargetCandidate> = emptyList()
 }

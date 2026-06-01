@@ -148,6 +148,8 @@ override suspend fun sendMessage(request: MessageDeliveryRequest): MessageSendRe
 
 出口插件不再直接调用 `MessageDeliveryRepository`。命令回复使用 `sendCommandResult(CommandResultSendRequest)`，目前不进入持久化 outbox，但使用同一目标路由规则。
 
+如平台支持撤回消息，可实现 `recallMessage(MessageRecallRequest)`；不支持的平台保持默认 `MessageRecallResult.Unsupported` 即可。`MessageSendResult.Sent(sinkMessageId)` 中的 `sinkMessageId` 会被主项目用于后续 best-effort 撤回。
+
 ## 其他扩展接口
 
 - `PublisherLookupPlugin`：按平台外部 ID 获取发布者信息。

@@ -13,6 +13,8 @@ public enum class CommandRole(public val level: Int) {
 public data class CommandContext(
     val target: TargetAddress,
     val senderId: String,
+    val botAccountId: String? = null,
+    val mentionedAccountIds: Set<String> = emptySet(),
 ) {
     public val platform: String
         get() = target.platformId.value
@@ -32,6 +34,8 @@ public data class CommandContext(
             scopeId: String? = null,
             threadId: String? = null,
             accountId: String? = null,
+            botAccountId: String? = null,
+            mentionedAccountIds: Set<String> = emptySet(),
         ): CommandContext = CommandContext(
             target = TargetAddress.of(
                 platformId = platform,
@@ -42,6 +46,8 @@ public data class CommandContext(
                 accountId = accountId,
             ),
             senderId = senderId,
+            botAccountId = botAccountId?.trim()?.takeIf { it.isNotBlank() },
+            mentionedAccountIds = mentionedAccountIds.mapNotNullTo(linkedSetOf()) { it.trim().takeIf(String::isNotBlank) },
         )
     }
 }
