@@ -5,6 +5,7 @@ import top.colter.dynamic.core.command.CommandPublisher
 import top.colter.dynamic.core.config.ConfigService
 import top.colter.dynamic.core.config.PluginDataStore
 import top.colter.dynamic.core.data.CommandTarget
+import top.colter.dynamic.core.data.MediaRef
 import top.colter.dynamic.core.data.Message
 import top.colter.dynamic.core.data.MessageBatch
 import top.colter.dynamic.core.data.MessageDelivery
@@ -18,6 +19,7 @@ import top.colter.dynamic.core.task.TaskScheduler
 public data class MessageTargetCandidate(
     val address: TargetAddress,
     val name: String,
+    val avatar: MediaRef? = null,
 )
 
 public data class MessageDeliveryRequest(
@@ -113,4 +115,12 @@ public interface MessageSinkPlugin : Plugin {
     public suspend fun recallMessage(request: MessageRecallRequest): MessageRecallResult = MessageRecallResult.unsupported()
 
     public suspend fun listMessageTargets(kind: TargetKind? = null): List<MessageTargetCandidate> = emptyList()
+
+    public suspend fun resolveMessageTarget(address: TargetAddress): MessageTargetCandidate? {
+        if (address.platformId != platformId) return null
+        if (supportedTargetKinds.isNotEmpty() && address.kind !in supportedTargetKinds) return null
+        return listMessageTargets(address.kind).firstOrNull { candidate ->
+            candidate.address == address
+        }
+    }
 }

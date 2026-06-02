@@ -7,6 +7,7 @@ public data class Subscriber(
     val state: EntityState,
     val createTime: Long,
     val createUser: Int,
+    val avatar: MediaRef? = null,
 ) {
     public val platformId: PlatformId
         get() = address.platformId
