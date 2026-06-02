@@ -1,5 +1,6 @@
 package top.colter.dynamic.core.plugin
 
+import top.colter.dynamic.core.data.MediaRef
 import top.colter.dynamic.core.data.PlatformId
 
 public interface PublisherLoginProvider : Plugin {
@@ -31,6 +32,10 @@ public interface PublisherLoginProvider : Plugin {
             message = "不支持二维码登录",
         )
     }
+
+    public suspend fun exportCookie(): String? {
+        return null
+    }
 }
 
 public enum class PublisherLoginMethod {
@@ -50,6 +55,7 @@ public enum class PublisherLoginStatus {
 public data class PublisherLoginAccount(
     val userId: String? = null,
     val name: String? = null,
+    val avatar: MediaRef? = null,
 )
 
 public data class PublisherLoginResult(
