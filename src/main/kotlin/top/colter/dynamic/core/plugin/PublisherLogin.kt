@@ -9,6 +9,9 @@ public interface PublisherLoginProvider : Plugin {
     public val supportedLoginMethods: Set<PublisherLoginMethod>
         get() = emptySet()
 
+    public val supportsCookieExport: Boolean
+        get() = false
+
     public suspend fun checkLoginState(): PublisherLoginResult {
         return PublisherLoginResult(
             status = PublisherLoginStatus.UNSUPPORTED,
@@ -68,4 +71,7 @@ public data class PublisherQrLoginChallenge(
     val qrContent: String,
     val expiresAtEpochSeconds: Long? = null,
     val message: String? = null,
+    val instruction: String? = null,
+    val validityHint: String? = null,
+    val statusPollIntervalMillis: Long? = null,
 )
