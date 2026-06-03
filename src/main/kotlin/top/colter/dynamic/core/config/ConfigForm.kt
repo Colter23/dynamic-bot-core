@@ -22,9 +22,12 @@ public data class ConfigFieldSpec(
     val secret: Boolean = false,
     val min: Long? = null,
     val max: Long? = null,
+    val numberKind: ConfigNumberKind = ConfigNumberKind.DECIMAL,
     val restartRequired: Boolean = false,
     val restartTarget: String? = null,
     val visibleWhen: ConfigFieldVisibility? = null,
+    val component: String? = null,
+    val metadata: Map<String, String> = emptyMap(),
 )
 
 @Serializable
@@ -48,6 +51,12 @@ public enum class ConfigFieldType {
     SELECT,
     SECRET,
     JSON,
+}
+
+@Serializable
+public enum class ConfigNumberKind {
+    INTEGER,
+    DECIMAL,
 }
 
 @Serializable
