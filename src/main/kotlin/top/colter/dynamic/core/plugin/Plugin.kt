@@ -42,21 +42,30 @@ public data class CommandResultSendRequest(
 public data class MessageRecallRequest(
     val target: TargetAddress,
     val sinkMessageId: String,
+    val sinkAccountId: String? = null,
 )
 
 public sealed interface MessageSendResult {
     public data class Sent(
         val sinkMessageId: String? = null,
+        val sinkAccountId: String? = null,
     ) : MessageSendResult
 
     public data class Failed(
         val reason: String,
         val retryable: Boolean = true,
+        val partialSent: Boolean = false,
     ) : MessageSendResult
 
     public companion object {
-        public fun sent(sinkMessageId: String? = null): MessageSendResult = Sent(sinkMessageId)
-        public fun failed(reason: String, retryable: Boolean = true): MessageSendResult = Failed(reason, retryable)
+        public fun sent(sinkMessageId: String? = null, sinkAccountId: String? = null): MessageSendResult =
+            Sent(sinkMessageId, sinkAccountId)
+
+        public fun failed(
+            reason: String,
+            retryable: Boolean = true,
+            partialSent: Boolean = false,
+        ): MessageSendResult = Failed(reason, retryable, partialSent)
     }
 }
 
@@ -123,4 +132,56 @@ public interface MessageSinkPlugin : Plugin {
             candidate.address == address
         }
     }
+}
+
+public data class MessageSinkAccount(
+    val accountId: String,
+    val name: String = accountId,
+    val enabled: Boolean = true,
+    val state: MessageSinkAccountState = MessageSinkAccountState.READY,
+    val role: MessageSinkAccountRole = MessageSinkAccountRole.PRIMARY,
+) {
+    init {
+        require(accountId.isNotBlank()) { "message sink account id must not be blank" }
+    }
+}
+
+public enum class MessageSinkAccountState {
+    READY,
+    UNAVAILABLE,
+}
+
+public enum class MessageSinkAccountRole {
+    PRIMARY,
+    BACKUP,
+}
+
+public enum class MessageSinkRoutingStrategy {
+    ROUND_ROBIN,
+    PRIMARY_BACKUP,
+}
+
+public data class MessageSinkRoutingPolicy(
+    val strategy: MessageSinkRoutingStrategy = MessageSinkRoutingStrategy.ROUND_ROBIN,
+    val failureCooldownSeconds: Int = 60,
+) {
+    init {
+        require(failureCooldownSeconds >= 1) { "message sink failure cooldown must not be less than 1 second" }
+    }
+}
+
+public interface AccountRoutedMessageSinkPlugin : MessageSinkPlugin {
+    public fun routingPolicy(): MessageSinkRoutingPolicy = MessageSinkRoutingPolicy()
+
+    public suspend fun listMessageSinkAccounts(target: TargetAddress? = null): List<MessageSinkAccount>
+
+    public suspend fun sendMessage(request: MessageDeliveryRequest, accountId: String): MessageSendResult
+
+    public suspend fun sendCommandResult(
+        request: CommandResultSendRequest,
+        accountId: String,
+    ): MessageSendResult = sendCommandResult(request)
+
+    public suspend fun recallMessage(request: MessageRecallRequest, accountId: String): MessageRecallResult =
+        recallMessage(request)
 }
