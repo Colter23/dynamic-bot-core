@@ -20,7 +20,23 @@ public data class MessageTargetCandidate(
     val address: TargetAddress,
     val name: String,
     val avatar: MediaRef? = null,
+    val sources: List<MessageTargetSource> = emptyList(),
 )
+
+public data class MessageTargetSource(
+    val routeId: String,
+    val transportId: String,
+    val transportName: String = transportId,
+    val accountId: String,
+    val accountName: String = accountId,
+    val state: MessageSinkRouteState = MessageSinkRouteState.READY,
+) {
+    init {
+        require(routeId.isNotBlank()) { "message target source route id must not be blank" }
+        require(transportId.isNotBlank()) { "message target source transport id must not be blank" }
+        require(accountId.isNotBlank()) { "message target source account id must not be blank" }
+    }
+}
 
 public data class MessageDeliveryRequest(
     val delivery: MessageDelivery,
@@ -42,12 +58,14 @@ public data class CommandResultSendRequest(
 public data class MessageRecallRequest(
     val target: TargetAddress,
     val sinkMessageId: String,
+    val sinkRouteId: String? = null,
     val sinkAccountId: String? = null,
 )
 
 public sealed interface MessageSendResult {
     public data class Sent(
         val sinkMessageId: String? = null,
+        val sinkRouteId: String? = null,
         val sinkAccountId: String? = null,
     ) : MessageSendResult
 
@@ -58,8 +76,11 @@ public sealed interface MessageSendResult {
     ) : MessageSendResult
 
     public companion object {
-        public fun sent(sinkMessageId: String? = null, sinkAccountId: String? = null): MessageSendResult =
-            Sent(sinkMessageId, sinkAccountId)
+        public fun sent(
+            sinkMessageId: String? = null,
+            sinkRouteId: String? = null,
+            sinkAccountId: String? = null,
+        ): MessageSendResult = Sent(sinkMessageId, sinkRouteId, sinkAccountId)
 
         public fun failed(
             reason: String,
@@ -112,7 +133,12 @@ public interface PublisherSourcePlugin : Plugin {
 }
 
 public interface MessageSinkPlugin : Plugin {
-    public val platformId: PlatformId
+    public val transportId: String
+
+    public val transportName: String
+        get() = transportId
+
+    public val supportedTargetPlatforms: Set<PlatformId>
 
     public val supportedTargetKinds: Set<TargetKind>
         get() = emptySet()
@@ -126,34 +152,48 @@ public interface MessageSinkPlugin : Plugin {
     public suspend fun listMessageTargets(kind: TargetKind? = null): List<MessageTargetCandidate> = emptyList()
 
     public suspend fun resolveMessageTarget(address: TargetAddress): MessageTargetCandidate? {
-        if (address.platformId != platformId) return null
-        if (supportedTargetKinds.isNotEmpty() && address.kind !in supportedTargetKinds) return null
+        if (!supportsTarget(address)) return null
         return listMessageTargets(address.kind).firstOrNull { candidate ->
             candidate.address == address
         }
     }
-}
 
-public data class MessageSinkAccount(
-    val accountId: String,
-    val name: String = accountId,
-    val enabled: Boolean = true,
-    val state: MessageSinkAccountState = MessageSinkAccountState.READY,
-    val role: MessageSinkAccountRole = MessageSinkAccountRole.PRIMARY,
-) {
-    init {
-        require(accountId.isNotBlank()) { "message sink account id must not be blank" }
+    public fun supportsTarget(address: TargetAddress): Boolean {
+        if (address.platformId !in supportedTargetPlatforms) return false
+        if (supportedTargetKinds.isNotEmpty() && address.kind !in supportedTargetKinds) return false
+        return true
     }
 }
 
-public enum class MessageSinkAccountState {
-    READY,
-    UNAVAILABLE,
+public data class MessageSinkRoute(
+    val routeId: String,
+    val transportId: String,
+    val targetPlatformId: PlatformId,
+    val accountId: String,
+    val transportName: String = transportId,
+    val accountName: String = accountId,
+    val enabled: Boolean = true,
+    val state: MessageSinkRouteState = MessageSinkRouteState.READY,
+) {
+    init {
+        require(routeId.isNotBlank()) { "message sink route id must not be blank" }
+        require(transportId.isNotBlank()) { "message sink route transport id must not be blank" }
+        require(accountId.isNotBlank()) { "message sink route account id must not be blank" }
+    }
+
+    public fun toTargetSource(): MessageTargetSource = MessageTargetSource(
+        routeId = routeId,
+        transportId = transportId,
+        transportName = transportName,
+        accountId = accountId,
+        accountName = accountName,
+        state = state,
+    )
 }
 
-public enum class MessageSinkAccountRole {
-    PRIMARY,
-    BACKUP,
+public enum class MessageSinkRouteState {
+    READY,
+    UNAVAILABLE,
 }
 
 public enum class MessageSinkRoutingStrategy {
@@ -163,6 +203,7 @@ public enum class MessageSinkRoutingStrategy {
 
 public data class MessageSinkRoutingPolicy(
     val strategy: MessageSinkRoutingStrategy = MessageSinkRoutingStrategy.ROUND_ROBIN,
+    val primaryAccountId: String = "",
     val failureCooldownSeconds: Int = 60,
 ) {
     init {
@@ -171,17 +212,15 @@ public data class MessageSinkRoutingPolicy(
 }
 
 public interface AccountRoutedMessageSinkPlugin : MessageSinkPlugin {
-    public fun routingPolicy(): MessageSinkRoutingPolicy = MessageSinkRoutingPolicy()
+    public suspend fun listMessageSinkRoutes(target: TargetAddress? = null): List<MessageSinkRoute>
 
-    public suspend fun listMessageSinkAccounts(target: TargetAddress? = null): List<MessageSinkAccount>
-
-    public suspend fun sendMessage(request: MessageDeliveryRequest, accountId: String): MessageSendResult
+    public suspend fun sendMessage(request: MessageDeliveryRequest, routeId: String): MessageSendResult
 
     public suspend fun sendCommandResult(
         request: CommandResultSendRequest,
-        accountId: String,
+        routeId: String,
     ): MessageSendResult = sendCommandResult(request)
 
-    public suspend fun recallMessage(request: MessageRecallRequest, accountId: String): MessageRecallResult =
+    public suspend fun recallMessage(request: MessageRecallRequest, routeId: String): MessageRecallResult =
         recallMessage(request)
 }

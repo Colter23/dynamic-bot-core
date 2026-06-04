@@ -9,6 +9,7 @@ public data class MessageDelivery(
     val status: DeliveryStatus,
     val attempts: Int,
     val sinkMessageId: String? = null,
+    val sinkRouteId: String? = null,
     val sinkAccountId: String? = null,
     val lastError: String? = null,
     val nextAttemptAtEpochSeconds: Long? = null,

@@ -67,7 +67,6 @@ public data class TargetAddress(
             externalId.trim(),
             scopeId?.trim().orEmpty(),
             threadId?.trim().orEmpty(),
-            accountId?.trim().orEmpty(),
         ).joinToString(separator = "\u001F")
     }
 }

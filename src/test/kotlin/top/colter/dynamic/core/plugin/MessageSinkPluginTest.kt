@@ -14,11 +14,12 @@ import top.colter.dynamic.core.data.TargetKind
 class MessageSinkPluginTest {
     @Test
     fun resolveMessageTargetShouldUseListedCandidate() = runTest {
-        val address = TargetAddress.of("onebot", TargetKind.GROUP, "100")
+        val address = TargetAddress.of("qq", TargetKind.GROUP, "100")
         val avatar = MediaRef("https://example.com/group.png", MediaKind.AVATAR)
         val candidate = MessageTargetCandidate(address = address, name = "测试群", avatar = avatar)
         val plugin = object : MessageSinkPlugin {
-            override val platformId: PlatformId = PlatformId.of("onebot")
+            override val transportId: String = "onebot"
+            override val supportedTargetPlatforms: Set<PlatformId> = setOf(PlatformId.of("qq"))
             override val supportedTargetKinds: Set<TargetKind> = setOf(TargetKind.GROUP)
 
             override suspend fun listMessageTargets(kind: TargetKind?): List<MessageTargetCandidate> {
@@ -27,31 +28,38 @@ class MessageSinkPluginTest {
         }
 
         assertEquals(candidate, plugin.resolveMessageTarget(address))
-        assertNull(plugin.resolveMessageTarget(TargetAddress.of("onebot", TargetKind.USER, "100")))
+        assertNull(plugin.resolveMessageTarget(TargetAddress.of("qq", TargetKind.USER, "100")))
         assertNull(plugin.resolveMessageTarget(TargetAddress.of("discord", TargetKind.GROUP, "100")))
     }
 
     @Test
-    fun accountRoutedSinkDefaultsShouldExposeRoutingTypes() = runTest {
+    fun accountRoutedSinkShouldExposeRoutes() = runTest {
         val plugin = object : AccountRoutedMessageSinkPlugin {
-            override val platformId: PlatformId = PlatformId.of("onebot")
+            override val transportId: String = "onebot"
+            override val supportedTargetPlatforms: Set<PlatformId> = setOf(PlatformId.of("qq"))
 
-            override suspend fun listMessageSinkAccounts(
-                target: TargetAddress?,
-            ): List<MessageSinkAccount> = listOf(MessageSinkAccount("42", "主机器人"))
+            override suspend fun listMessageSinkRoutes(target: TargetAddress?): List<MessageSinkRoute> = listOf(
+                MessageSinkRoute(
+                    routeId = "onebot:qq:42",
+                    transportId = "onebot",
+                    targetPlatformId = PlatformId.of("qq"),
+                    accountId = "42",
+                    accountName = "主机器人",
+                ),
+            )
 
             override suspend fun sendMessage(
                 request: MessageDeliveryRequest,
-                accountId: String,
-            ): MessageSendResult = MessageSendResult.sent("100", sinkAccountId = accountId)
+                routeId: String,
+            ): MessageSendResult = MessageSendResult.sent("100", sinkRouteId = routeId, sinkAccountId = "42")
         }
 
-        assertEquals(MessageSinkRoutingStrategy.ROUND_ROBIN, plugin.routingPolicy().strategy)
-        assertEquals(MessageSinkAccountRole.PRIMARY, plugin.listMessageSinkAccounts().single().role)
-        assertEquals(MessageSinkAccountState.READY, plugin.listMessageSinkAccounts().single().state)
+        val route = plugin.listMessageSinkRoutes().single()
+        assertEquals(MessageSinkRouteState.READY, route.state)
+        assertEquals("onebot:qq:42", route.routeId)
 
-        val result = MessageSendResult.sent("100", sinkAccountId = "42")
-        assertEquals(MessageSendResult.Sent("100", "42"), result)
+        val result = MessageSendResult.sent("100", sinkRouteId = "onebot:qq:42", sinkAccountId = "42")
+        assertEquals(MessageSendResult.Sent("100", "onebot:qq:42", "42"), result)
         assertEquals(
             MessageSendResult.Failed("partial", retryable = false, partialSent = true),
             MessageSendResult.failed("partial", retryable = false, partialSent = true),
