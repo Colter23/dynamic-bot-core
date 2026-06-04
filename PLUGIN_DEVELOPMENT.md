@@ -77,6 +77,7 @@ context.dataStore.save("state", state.copy(lastSeen = "123"))
 ```
 
 配置表单字段、校验错误和用户可见提示应使用中文。
+配置结构变更时参考 `CONFIG_MIGRATION.md`：新增字段通常只需要默认值；字段改名、移动、合并或删除时追加 `ConfigMigration`。
 
 ## 主项目领域服务
 
