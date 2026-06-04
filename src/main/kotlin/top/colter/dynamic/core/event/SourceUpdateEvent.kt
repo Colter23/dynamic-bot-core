@@ -3,11 +3,17 @@ package top.colter.dynamic.core.event
 import top.colter.dynamic.core.data.SourceUpdate
 import top.colter.dynamic.core.data.Subscriber
 
+public enum class PublisherPersistenceMode {
+    UPSERT,
+    READ_ONLY,
+}
+
 public data class SourceUpdatePublishRequest(
     val sourcePlugin: String,
     val update: SourceUpdate,
     val deliveryTarget: Subscriber? = null,
     val deliveryTag: String? = null,
+    val publisherPersistenceMode: PublisherPersistenceMode = PublisherPersistenceMode.UPSERT,
 )
 
 public enum class SourceUpdatePublishStatus {

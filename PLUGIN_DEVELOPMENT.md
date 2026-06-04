@@ -155,7 +155,7 @@ override suspend fun sendMessage(request: MessageDeliveryRequest): MessageSendRe
 - `PublisherLookupPlugin`：按平台外部 ID 获取发布者信息。
 - `PublisherFollowPlugin`：查询、关注、取消关注发布者。
 - `PublisherLoginProvider`：提供 Cookie 或二维码登录。
-- `DynamicLinkResolver`：解析并获取平台动态链接。
+- `LinkResolver`：解析平台链接，可返回动态更新、预览卡片或直接消息。
 - `CommandContributor`：贡献命令处理器。
 - `ConfigurablePlugin`：暴露用户可编辑配置表单。
 
