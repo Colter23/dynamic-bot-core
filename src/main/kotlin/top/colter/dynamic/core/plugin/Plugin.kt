@@ -14,6 +14,8 @@ import top.colter.dynamic.core.data.PlatformId
 import top.colter.dynamic.core.data.TargetAddress
 import top.colter.dynamic.core.event.SourceUpdatePublisher
 import top.colter.dynamic.core.event.SubscriptionChangedEvent
+import top.colter.dynamic.core.event.NoopSystemNotificationPublisher
+import top.colter.dynamic.core.event.SystemNotificationPublisher
 import top.colter.dynamic.core.task.TaskScheduler
 
 public data class MessageTargetCandidate(
@@ -125,6 +127,7 @@ public data class PluginContext(
     val sourceUpdatePublisher: SourceUpdatePublisher,
     val sourceStateStore: SourceStateStore,
     val subscriptionQueryService: SubscriptionQueryService,
+    val notificationPublisher: SystemNotificationPublisher = NoopSystemNotificationPublisher,
 )
 
 public interface PublisherSourcePlugin : Plugin {
