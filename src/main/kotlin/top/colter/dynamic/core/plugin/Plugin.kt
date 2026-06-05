@@ -29,6 +29,7 @@ public data class MessageTargetSource(
     val transportName: String = transportId,
     val accountId: String,
     val accountName: String = accountId,
+    val accountAvatar: MediaRef? = null,
     val state: MessageSinkRouteState = MessageSinkRouteState.READY,
 ) {
     init {
@@ -172,6 +173,7 @@ public data class MessageSinkRoute(
     val accountId: String,
     val transportName: String = transportId,
     val accountName: String = accountId,
+    val accountAvatar: MediaRef? = null,
     val enabled: Boolean = true,
     val state: MessageSinkRouteState = MessageSinkRouteState.READY,
 ) {
@@ -187,6 +189,7 @@ public data class MessageSinkRoute(
         transportName = transportName,
         accountId = accountId,
         accountName = accountName,
+        accountAvatar = accountAvatar,
         state = state,
     )
 }
