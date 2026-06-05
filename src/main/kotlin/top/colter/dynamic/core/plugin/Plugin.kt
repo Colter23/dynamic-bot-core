@@ -202,7 +202,7 @@ public enum class MessageSinkRoutingStrategy {
 }
 
 public data class MessageSinkRoutingPolicy(
-    val strategy: MessageSinkRoutingStrategy = MessageSinkRoutingStrategy.ROUND_ROBIN,
+    val strategy: MessageSinkRoutingStrategy = MessageSinkRoutingStrategy.PRIMARY_BACKUP,
     val primaryAccountId: String = "",
     val failureCooldownSeconds: Int = 60,
 ) {
