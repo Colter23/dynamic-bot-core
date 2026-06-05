@@ -13,7 +13,7 @@ public data class CommandPermissionRule(
     val threadId: String = "*",
     val botAccountId: String = "*",
     val senderId: String = "*",
-    val role: CommandRole = CommandRole.ADMIN,
+    val role: CommandRole = CommandRole.MANAGER,
 )
 
 public class CommandPermissionResolver(
@@ -22,13 +22,14 @@ public class CommandPermissionResolver(
     public fun resolve(
         context: CommandContext,
         commandPath: List<String> = emptyList(),
+        defaultRole: CommandRole = CommandRole.USER,
     ): CommandRole {
         return rules
             .asSequence()
             .filter { it.matches(context, commandPath) }
             .map { it.role }
             .maxByOrNull { it.level }
-            ?: CommandRole.USER
+            ?: defaultRole
     }
 
     private fun CommandPermissionRule.matches(context: CommandContext, commandPath: List<String>): Boolean {

@@ -15,6 +15,17 @@ class CommandPermissionResolverTest {
     }
 
     @Test
+    fun `resolve should support custom default role`() {
+        val role = CommandPermissionResolver(emptyList()).resolve(
+            context = commandContext(),
+            commandPath = listOf("help"),
+            defaultRole = CommandRole.NONE,
+        )
+
+        assertEquals(CommandRole.NONE, role)
+    }
+
+    @Test
     fun `resolve should match command path and bot account`() {
         val resolver = CommandPermissionResolver(
             listOf(

@@ -1,6 +1,7 @@
 package top.colter.dynamic.core.data
 
 public enum class CommandRole(public val level: Int) {
+    NONE(-1),
     USER(0),
     MANAGER(50),
     ADMIN(100),
