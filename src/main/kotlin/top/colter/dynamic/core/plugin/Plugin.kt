@@ -154,7 +154,7 @@ public interface MessageSinkPlugin : Plugin {
     public suspend fun resolveMessageTarget(address: TargetAddress): MessageTargetCandidate? {
         if (!supportsTarget(address)) return null
         return listMessageTargets(address.kind).firstOrNull { candidate ->
-            candidate.address == address
+            candidate.address.stableValue() == address.stableValue()
         }
     }
 

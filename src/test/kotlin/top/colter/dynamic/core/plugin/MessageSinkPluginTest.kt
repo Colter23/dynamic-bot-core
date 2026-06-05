@@ -28,6 +28,7 @@ class MessageSinkPluginTest {
         }
 
         assertEquals(candidate, plugin.resolveMessageTarget(address))
+        assertEquals(candidate, plugin.resolveMessageTarget(address.copy(accountId = "bot-1")))
         assertNull(plugin.resolveMessageTarget(TargetAddress.of("qq", TargetKind.USER, "100")))
         assertNull(plugin.resolveMessageTarget(TargetAddress.of("discord", TargetKind.GROUP, "100")))
     }
