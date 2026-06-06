@@ -96,6 +96,8 @@ public sealed interface LinkResolution {
 public interface LinkResolver : Plugin {
     public val platformId: PlatformId
 
+    public fun matchesLink(inputUrl: String): Boolean
+
     public suspend fun parseLink(inputUrl: String): ParsedLink?
 
     public suspend fun resolveLink(parsedLink: ParsedLink): LinkResolution
