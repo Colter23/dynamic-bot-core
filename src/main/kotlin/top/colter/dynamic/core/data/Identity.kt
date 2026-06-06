@@ -61,6 +61,7 @@ public data class TargetAddress(
     }
 
     public fun stableValue(): String {
+        // accountId is a routing preference and is intentionally excluded from target identity.
         return listOf(
             platformId.value,
             kind.name,

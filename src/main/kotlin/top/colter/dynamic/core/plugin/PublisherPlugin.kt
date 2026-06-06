@@ -28,9 +28,16 @@ public enum class FollowState {
 }
 
 public enum class FollowActionStatus {
-    FOLLOWED,
-    ALREADY_FOLLOWING,
+    /** The requested follow action completed successfully. */
+    DONE,
+
+    /** No remote change was needed or the action was safely skipped. */
+    NOOP,
+
+    /** The platform attempted the action but it failed. */
     FAILED,
+
+    /** The platform does not support this action. */
     UNSUPPORTED,
 }
 
