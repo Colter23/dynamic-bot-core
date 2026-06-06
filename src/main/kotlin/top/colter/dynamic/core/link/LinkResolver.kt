@@ -1,5 +1,6 @@
 package top.colter.dynamic.core.link
 
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import top.colter.dynamic.core.data.DynamicMetric
 import top.colter.dynamic.core.data.MediaRef
@@ -16,6 +17,7 @@ public object LinkKinds {
     public const val USER: String = "user"
 }
 
+@Serializable
 public data class ParsedLink(
     val platformId: PlatformId,
     val kind: String,
@@ -25,6 +27,7 @@ public data class ParsedLink(
     val extra: JsonObject? = null,
 )
 
+@Serializable
 public data class LinkPreview(
     val platformId: PlatformId,
     val kind: String,
@@ -36,6 +39,33 @@ public data class LinkPreview(
     val cover: MediaRef? = null,
     val publisher: PublisherInfo? = null,
     val metrics: List<DynamicMetric> = emptyList(),
+    val durationSeconds: Long? = null,
+)
+
+@Serializable
+public enum class LinkVideoQuality {
+    AUTO_LOWEST,
+    P240,
+    P360,
+    P480,
+    P720,
+    P1080,
+    AUTO_HIGHEST,
+}
+
+public data class LinkVideoDownloadRequest(
+    val parsedLink: ParsedLink,
+    val directory: java.io.File,
+    val maxBytes: Long,
+    val quality: LinkVideoQuality = LinkVideoQuality.P720,
+    val ffmpegPath: String = "",
+)
+
+public data class LinkVideoDownloadResult(
+    val video: MediaRef,
+    val fileSizeBytes: Long,
+    val title: String = "",
+    val durationSeconds: Long? = null,
 )
 
 public sealed interface LinkResolution {
@@ -69,4 +99,10 @@ public interface LinkResolver : Plugin {
     public suspend fun parseLink(inputUrl: String): ParsedLink?
 
     public suspend fun resolveLink(parsedLink: ParsedLink): LinkResolution
+}
+
+public interface LinkVideoDownloader : Plugin {
+    public val platformId: PlatformId
+
+    public suspend fun downloadVideoLink(request: LinkVideoDownloadRequest): LinkVideoDownloadResult
 }
