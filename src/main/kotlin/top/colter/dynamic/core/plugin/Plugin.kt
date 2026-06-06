@@ -142,6 +142,9 @@ public interface MessageSinkPlugin : Plugin {
     public val transportName: String
         get() = transportId
 
+    public val supportedMessageFeatures: Set<MessageSinkFeature>
+        get() = emptySet()
+
     public val supportedTargetPlatforms: Set<PlatformId>
 
     public val supportedTargetKinds: Set<TargetKind>
@@ -167,6 +170,10 @@ public interface MessageSinkPlugin : Plugin {
         if (supportedTargetKinds.isNotEmpty() && address.kind !in supportedTargetKinds) return false
         return true
     }
+}
+
+public enum class MessageSinkFeature {
+    MERGED_FORWARD,
 }
 
 public data class MessageSinkRoute(

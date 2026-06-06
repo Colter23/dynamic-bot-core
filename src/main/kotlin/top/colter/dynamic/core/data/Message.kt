@@ -19,6 +19,22 @@ public data class MessageBatch(
 )
 
 @Serializable
+public data class ForwardNode(
+    val senderId: String,
+    val senderName: String,
+    val senderAvatar: MediaRef? = null,
+    val time: Long,
+    val batches: List<MessageBatch>,
+) {
+    init {
+        require(senderId.isNotBlank()) { "forward node sender id must not be blank" }
+        require(senderName.isNotBlank()) { "forward node sender name must not be blank" }
+        require(batches.isNotEmpty()) { "forward node batches must not be empty" }
+        require(!batches.containsForwardContent()) { "forward node must not contain nested forward content" }
+    }
+}
+
+@Serializable
 public sealed interface MessageContent {
     public val fallbackText: String
 
@@ -71,4 +87,22 @@ public sealed interface MessageContent {
         override val fallbackText: String,
         val messageId: String,
     ) : MessageContent
+
+    @Serializable
+    @SerialName("FORWARD")
+    public data class Forward(
+        override val fallbackText: String,
+        val title: String = "",
+        val summary: String = "",
+        val sourceName: String = "",
+        val sourceAvatar: MediaRef? = null,
+        val nodes: List<ForwardNode>,
+    ) : MessageContent {
+        init {
+            require(nodes.isNotEmpty()) { "forward nodes must not be empty" }
+        }
+    }
 }
+
+private fun List<MessageBatch>.containsForwardContent(): Boolean =
+    any { batch -> batch.content.any { content -> content is MessageContent.Forward } }
