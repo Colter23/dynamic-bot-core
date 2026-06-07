@@ -3,7 +3,11 @@ package top.colter.dynamic.core.task
 public interface TaskScheduler {
     public fun start(task: TaskDefinition): Boolean
 
+    public fun start(id: String): Boolean
+
     public suspend fun stop(id: String): Boolean
+
+    public suspend fun restart(id: String): Boolean
 
     public suspend fun stopAll()
 

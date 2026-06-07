@@ -6,6 +6,8 @@ import kotlin.time.Duration.Companion.seconds
 public data class TaskDefinition(
     public val id: String,
     public val schedule: TaskSchedule,
+    public val name: String = id,
+    public val description: String = "",
     public val action: suspend () -> Unit,
     public val retryBackoff: Duration = 5.seconds,
 ) {
@@ -29,7 +31,11 @@ public enum class TaskStatus {
 
 public data class TaskSnapshot(
     public val id: String,
+    public val name: String = id,
+    public val description: String = "",
     public val status: TaskStatus,
+    public val schedule: TaskSchedule? = null,
+    public val retryBackoffMillis: Long? = null,
     public val nextRunAtMillis: Long?,
     public val lastRunAtMillis: Long?,
     public val lastSuccessAtMillis: Long?,
