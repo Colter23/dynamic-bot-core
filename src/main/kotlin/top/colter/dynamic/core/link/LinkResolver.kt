@@ -3,6 +3,7 @@ package top.colter.dynamic.core.link
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import top.colter.dynamic.core.data.DynamicMetric
+import top.colter.dynamic.core.data.LiveStatus
 import top.colter.dynamic.core.data.MediaRef
 import top.colter.dynamic.core.data.MessageBatch
 import top.colter.dynamic.core.data.PlatformId
@@ -40,6 +41,8 @@ public data class LinkPreview(
     val publisher: PublisherInfo? = null,
     val metrics: List<DynamicMetric> = emptyList(),
     val durationSeconds: Long? = null,
+    val liveStatus: LiveStatus? = null,
+    val liveStartedAtEpochSeconds: Long? = null,
 )
 
 @Serializable

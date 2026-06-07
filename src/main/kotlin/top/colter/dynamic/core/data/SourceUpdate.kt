@@ -42,9 +42,11 @@ public data class LivePayload(
     @MediaType(MediaKind.COVER)
     val cover: MediaRef? = null,
     val status: LiveStatus,
+    val statusText: String? = null,
     val previousStatus: LiveStatus? = null,
     val startedAtEpochSeconds: Long? = null,
     val endedAtEpochSeconds: Long? = null,
+    val metrics: List<DynamicMetric> = emptyList(),
 ) : SourcePayload
 
 @Serializable
