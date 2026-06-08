@@ -20,6 +20,7 @@ public data class ConfigFieldSpec(
     val options: List<ConfigFieldOption> = emptyList(),
     val required: Boolean = false,
     val secret: Boolean = false,
+    val readOnly: Boolean = false,
     val min: Long? = null,
     val max: Long? = null,
     val numberKind: ConfigNumberKind = ConfigNumberKind.DECIMAL,
