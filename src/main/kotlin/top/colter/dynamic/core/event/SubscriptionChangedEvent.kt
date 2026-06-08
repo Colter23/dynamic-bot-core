@@ -6,6 +6,7 @@ import top.colter.dynamic.core.data.Subscription
 
 public enum class SubscriptionChangeType {
     SUBSCRIBED,
+    UPDATED,
     UNSUBSCRIBED,
 }
 
