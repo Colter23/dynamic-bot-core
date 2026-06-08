@@ -52,7 +52,14 @@ public enum class LinkVideoQuality {
     P360,
     P480,
     P720,
+    P720_60,
     P1080,
+    P1080_PLUS,
+    P1080_60,
+    P4K,
+    HDR,
+    DOLBY,
+    P8K,
     AUTO_HIGHEST,
 }
 
