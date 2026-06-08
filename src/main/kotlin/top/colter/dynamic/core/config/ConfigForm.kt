@@ -16,6 +16,7 @@ public data class ConfigFieldSpec(
     val label: String,
     val type: ConfigFieldType,
     val section: String = "",
+    val summary: String = "",
     val description: String = "",
     val options: List<ConfigFieldOption> = emptyList(),
     val required: Boolean = false,
