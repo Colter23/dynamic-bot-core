@@ -37,11 +37,21 @@ public data class DynamicContentNodeEmoji(
 ) : DynamicContentNode
 
 @Serializable
+public data class DynamicContentIcon(
+    val platformId: PlatformId,
+    val assetKey: String,
+    val alt: String = "",
+) {
+    init {
+        require(assetKey.isNotBlank()) { "动态内容图标资源 key 不能为空" }
+    }
+}
+
+@Serializable
 @SerialName("LINK")
 public data class DynamicContentNodeLink(
     override val text: String,
-    @MediaType(MediaKind.IMAGE)
-    val icon: MediaRef? = null,
+    val icon: DynamicContentIcon? = null,
     val url: String? = null,
 ) : DynamicContentNode
 
@@ -57,6 +67,7 @@ public data class DynamicContentNodeMention(
 @SerialName("TAG")
 public data class DynamicContentNodeTag(
     override val text: String,
+    val icon: DynamicContentIcon? = null,
     val tagType: DynamicContentTagType = DynamicContentTagType.HASHTAG,
     val externalId: String? = null,
     val url: String? = null,

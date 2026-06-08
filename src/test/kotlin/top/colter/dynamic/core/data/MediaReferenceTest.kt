@@ -48,7 +48,10 @@ class MediaReferenceTest {
                                 ),
                                 DynamicContentNodeLink(
                                     text = "link",
-                                    icon = testMedia("https://example.com/link.png", MediaKind.IMAGE),
+                                    icon = DynamicContentIcon(
+                                        platformId = PlatformId.of("bilibili"),
+                                        assetKey = "content.icon.link",
+                                    ),
                                 ),
                             ),
                         ),
@@ -96,7 +99,6 @@ class MediaReferenceTest {
         assertEquals(MediaKind.COVER, references["https://example.com/banner.png"])
         assertEquals(MediaKind.AVATAR, references["https://example.com/pendant.png"])
         assertEquals(MediaKind.EMOJI, references["https://example.com/emoji.png"])
-        assertEquals(MediaKind.IMAGE, references["https://example.com/link.png"])
         assertEquals(MediaKind.IMAGE, references["https://example.com/image.png"])
         assertEquals(MediaKind.COVER, references["https://example.com/video-cover.png"])
         assertEquals(MediaKind.VIDEO, references["https://example.com/video.mp4"])
@@ -104,7 +106,7 @@ class MediaReferenceTest {
         assertEquals(MediaKind.AVATAR, references["https://example.com/123.png"])
         assertEquals(MediaKind.EMOJI, references["https://example.com/origin-emoji.png"])
         assertEquals(MediaKind.IMAGE, references["https://example.com/origin-image.png"])
-        assertEquals(12, references.size)
+        assertEquals(11, references.size)
     }
 
     @Test

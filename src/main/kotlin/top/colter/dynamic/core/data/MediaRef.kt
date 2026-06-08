@@ -75,7 +75,6 @@ private fun DynamicContent.mediaReferences(): List<MediaReference> {
     return nodes.mapNotNull { node ->
         when (node) {
             is DynamicContentNodeEmoji -> node.image?.asReference(MediaKind.EMOJI)
-            is DynamicContentNodeLink -> node.icon?.asReference(MediaKind.IMAGE)
             else -> null
         }
     }

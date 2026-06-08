@@ -58,7 +58,22 @@ class SourceUpdateSerializationTest {
         val update = testDynamicUpdate(
             payload = DynamicPayload(
                 blocks = listOf(
-                    TextBlock(DynamicContent.text("hello")),
+                    TextBlock(
+                        DynamicContent(
+                            listOf(
+                                DynamicContentNodeText("hello "),
+                                DynamicContentNodeLink(
+                                    text = "BV1",
+                                    icon = DynamicContentIcon(
+                                        platformId = PlatformId.of("bilibili"),
+                                        assetKey = "content.icon.video",
+                                        alt = "视频",
+                                    ),
+                                    url = "https://www.bilibili.com/video/BV1",
+                                ),
+                            ),
+                        ),
+                    ),
                     ImageGridBlock(
                         images = listOf(ImageItem(testMedia("https://example.com/pic.png", MediaKind.IMAGE))),
                     ),
@@ -82,6 +97,9 @@ class SourceUpdateSerializationTest {
         val payload = assertIs<DynamicPayload>(decoded.payload)
 
         assertIs<TextBlock>(payload.blocks[0])
+        val linkNode = assertIs<DynamicContentNodeLink>(assertIs<TextBlock>(payload.blocks[0]).content.nodes[1])
+        assertEquals("content.icon.video", linkNode.icon?.assetKey)
+        assertEquals("bilibili", linkNode.icon?.platformId?.value)
         assertIs<ImageGridBlock>(payload.blocks[1])
         val card = assertIs<MediaCardBlock>(payload.blocks[2])
         assertEquals(MediaCardStyle.SMALL, card.style)

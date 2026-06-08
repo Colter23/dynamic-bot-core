@@ -4,6 +4,7 @@ public enum class PlatformDrawAssetKind {
     DEFAULT_HEADER,
     LOGO,
     AVATAR_BADGE,
+    CONTENT_ICON,
 }
 
 public data class PlatformDrawAssetDescriptor(
@@ -24,4 +25,14 @@ public object PlatformDrawAssetKeys {
     public const val DEFAULT_HEADER: String = "default.header"
     public const val PRIMARY_LOGO: String = "logo.primary"
     public const val TEXT_LOGO: String = "logo.wordmark"
+
+    public object ContentIcon {
+        public const val VIDEO: String = "content.icon.video"
+        public const val LINK: String = "content.icon.link"
+        public const val TOPIC: String = "content.icon.topic"
+        public const val VOTE: String = "content.icon.vote"
+        public const val GOODS: String = "content.icon.goods"
+        public const val LOTTERY: String = "content.icon.lottery"
+        public const val DISPUTE: String = "content.icon.dispute"
+    }
 }
