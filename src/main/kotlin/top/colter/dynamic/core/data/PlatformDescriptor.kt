@@ -30,6 +30,7 @@ public data class PlatformDescriptor(
 @Serializable
 public enum class PlatformCapability {
     PUBLISHER_SOURCE,
+    LIVE_SOURCE,
     MESSAGE_SINK,
     COMMAND_SOURCE,
     LINK_RESOLVER,

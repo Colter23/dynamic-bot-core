@@ -1,10 +1,17 @@
 package top.colter.dynamic.core.plugin
 
 import top.colter.dynamic.core.data.PlatformId
+import top.colter.dynamic.core.data.PlatformDescriptor
 import top.colter.dynamic.core.data.PublisherInfo
 
 public interface PublisherLookupPlugin : Plugin {
     public val platformId: PlatformId
+
+    public val platformDescriptor: PlatformDescriptor
+        get() = PlatformDescriptor.of(
+            id = platformId.value,
+            displayName = platformId.value,
+        )
 
     public suspend fun fetchPublisherInfo(userId: String): PublisherInfo?
 }
