@@ -179,6 +179,74 @@ public enum class MessageSinkFeature {
     MERGED_FORWARD,
 }
 
+public interface MessageSinkMediaDeliveryAdvisor {
+    public suspend fun adviseMediaDelivery(
+        request: MessageSinkMediaDeliveryAdviceRequest,
+    ): MessageSinkMediaDeliveryAdvice = MessageSinkMediaDeliveryAdvice()
+
+    public suspend fun probeMediaDelivery(
+        request: MessageSinkMediaDeliveryProbeRequest,
+    ): MessageSinkMediaDeliveryProbeResult = MessageSinkMediaDeliveryProbeResult.unknown()
+}
+
+public data class MessageSinkMediaDeliveryAdviceRequest(
+    val routeId: String? = null,
+    val accountId: String? = null,
+    val webAdminEnabled: Boolean = false,
+    val webAdminHost: String = "",
+    val webAdminPort: Int = 0,
+)
+
+public data class MessageSinkMediaDeliveryAdvice(
+    val clientName: String = "",
+    val clientVersion: String = "",
+    val localFileConfidence: MessageSinkMediaDeliveryConfidence = MessageSinkMediaDeliveryConfidence.UNKNOWN,
+    val signedUrlBaseCandidates: List<String> = emptyList(),
+)
+
+public enum class MessageSinkMediaDeliveryConfidence {
+    CONFIRMED,
+    LIKELY,
+    UNKNOWN,
+    UNAVAILABLE,
+}
+
+public data class MessageSinkMediaDeliveryProbeRequest(
+    val routeId: String? = null,
+    val accountId: String? = null,
+    val method: MessageSinkMediaDeliveryMethod,
+    val uri: String,
+    val media: MediaRef? = null,
+    val sizeBytes: Long? = null,
+)
+
+public enum class MessageSinkMediaDeliveryMethod {
+    LOCAL_FILE,
+    SIGNED_URL,
+}
+
+public data class MessageSinkMediaDeliveryProbeResult(
+    val status: MessageSinkMediaDeliveryProbeStatus,
+    val reason: String = "",
+) {
+    public companion object {
+        public fun available(reason: String = ""): MessageSinkMediaDeliveryProbeResult =
+            MessageSinkMediaDeliveryProbeResult(MessageSinkMediaDeliveryProbeStatus.AVAILABLE, reason)
+
+        public fun unavailable(reason: String = ""): MessageSinkMediaDeliveryProbeResult =
+            MessageSinkMediaDeliveryProbeResult(MessageSinkMediaDeliveryProbeStatus.UNAVAILABLE, reason)
+
+        public fun unknown(reason: String = ""): MessageSinkMediaDeliveryProbeResult =
+            MessageSinkMediaDeliveryProbeResult(MessageSinkMediaDeliveryProbeStatus.UNKNOWN, reason)
+    }
+}
+
+public enum class MessageSinkMediaDeliveryProbeStatus {
+    AVAILABLE,
+    UNAVAILABLE,
+    UNKNOWN,
+}
+
 public data class MessageSinkRoute(
     val routeId: String,
     val transportId: String,
