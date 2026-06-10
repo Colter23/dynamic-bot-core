@@ -142,6 +142,9 @@ public interface MessageSinkPlugin : Plugin {
     public val transportName: String
         get() = transportId
 
+    public val mediaDeliveryProfileId: String
+        get() = ""
+
     public val supportedMessageFeatures: Set<MessageSinkFeature>
         get() = emptySet()
 
@@ -186,6 +189,7 @@ public data class MessageSinkRoute(
     val accountAvatar: MediaRef? = null,
     val enabled: Boolean = true,
     val state: MessageSinkRouteState = MessageSinkRouteState.READY,
+    val mediaDeliveryProfileId: String = "",
 ) {
     init {
         require(routeId.isNotBlank()) { "message sink route id must not be blank" }
