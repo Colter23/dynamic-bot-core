@@ -14,6 +14,10 @@ public interface PublisherLookupPlugin : Plugin {
         )
 
     public suspend fun fetchPublisherInfo(userId: String): PublisherInfo?
+
+    public suspend fun searchPublisherInfo(query: String, limit: Int = 10): List<PublisherInfo> {
+        return emptyList()
+    }
 }
 
 public interface PublisherFollowPlugin : PublisherLookupPlugin {
