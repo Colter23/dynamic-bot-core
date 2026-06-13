@@ -24,7 +24,15 @@ public interface PublisherFollowPlugin : PublisherLookupPlugin {
 
     public suspend fun queryFollowState(userId: String): FollowState
 
+    public suspend fun queryFollowStates(userIds: Collection<String>): Map<String, FollowState> {
+        return userIds.distinct().associateWith { userId -> queryFollowState(userId) }
+    }
+
     public suspend fun followPublisher(userId: String): FollowActionResult
+
+    public suspend fun followPublishers(userIds: Collection<String>): Map<String, FollowActionResult> {
+        return userIds.distinct().associateWith { userId -> followPublisher(userId) }
+    }
 
     public suspend fun unfollowPublisher(userId: String): FollowActionResult = FollowActionResult(
         status = FollowActionStatus.UNSUPPORTED,
