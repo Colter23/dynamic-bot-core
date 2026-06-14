@@ -68,6 +68,7 @@ drawAssets:
 - `ConfigService` 用于用户可编辑配置。实现 `ConfigurablePlugin` 后，配置会出现在后台配置页。
 - `PluginDataStore` 用于插件运行态、缓存、内部映射等私有数据。它不进入后台配置页，也不需要表单 schema。
 - 插件不应使用 `ConfigService` 存游标、缓存或临时状态。
+- 规则列表、订阅列表等需要增删改查的业务数据，优先放在 `PluginDataStore` 或插件自己的仓储里，再通过插件后台页面管理；不要为了省页面开发把大量列表塞进配置表单。
 
 示例：
 
@@ -161,8 +162,64 @@ override suspend fun sendMessage(request: MessageDeliveryRequest): MessageSendRe
 - `PublisherLoginProvider`：提供 Cookie 或二维码登录。
 - `LinkResolver`：解析平台链接，可返回动态更新、预览卡片或直接消息。
 - `IncomingMessageConsumerPlugin`：监听 QQ/其他平台的普通入站消息，可读取标准段和原始 payload。
+- `PluginAdminPageProvider`：提供插件自己的后台页面入口。
+- `PluginAdminApiProvider`：提供插件后台页面调用的插件私有 API。
 - `CommandContributor`：贡献命令处理器。
 - `ConfigurablePlugin`：暴露用户可编辑配置表单。
+
+### 插件后台页面
+
+插件可以实现 `PluginAdminPageProvider`，把 JAR 内的静态 Web 资源挂到主项目后台标签栏中。主项目只负责鉴权、资源托管和把请求转交给插件，不允许插件直接注册 Ktor 路由。
+
+```kotlin
+class TranslatePlugin : PluginAdminPageProvider, PluginAdminApiProvider {
+    override val adminPages = listOf(
+        PluginAdminPageDescriptor(
+            id = "rules",
+            title = "翻译规则",
+            subtitle = "管理群聊翻译订阅",
+            navGroup = "插件功能",
+            navIcon = "译",
+            resourceRoot = "web",
+            entryHtml = "index.html",
+            entryScript = "index.js",
+        )
+    )
+
+    override suspend fun handleAdminApi(request: PluginAdminApiRequest): PluginAdminApiResponse {
+        return when (request.method to request.path) {
+            "GET" to "rules" -> PluginAdminApiResponse.ok(loadRulesJson())
+            "POST" to "rules" -> {
+                saveRule(request.body)
+                PluginAdminApiResponse.ok()
+            }
+            else -> PluginAdminApiResponse.notFound("接口不存在：${request.path}")
+        }
+    }
+}
+```
+
+资源目录相对于插件 JAR 根目录，例如上面的页面需要包含：
+
+```text
+web/index.html
+web/index.js
+```
+
+前端脚本使用和主项目页面相同的模块形式，导出 `mount(ctx)`。插件私有 API 通过 `ctx.pluginAdminApi(...)` 调用，路径会自动路由到当前插件，不需要手写插件 ID。
+
+```js
+export async function mount(ctx) {
+  const rules = await ctx.pluginAdminApi("rules");
+
+  await ctx.pluginAdminApi("rules", {
+    method: "POST",
+    body: JSON.stringify({ groupId: "123456", userId: "7890" }),
+  });
+}
+```
+
+后台页面默认只在插件处于 `ACTIVE` 状态时显示和访问。`PluginAdminPageDescriptor` 会校验页面 ID、资源目录和入口文件路径，资源路径不能包含空段、`.` 或 `..`。页面运行在主项目后台的同一 DOM 中，应避免污染全局变量和样式；插件数据仍由插件自己通过 `PluginDataStore` 或私有仓储管理。
 
 ### 普通消息插件示例
 
