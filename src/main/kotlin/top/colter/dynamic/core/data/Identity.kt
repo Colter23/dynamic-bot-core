@@ -9,7 +9,7 @@ public data class PublisherKey(
     val externalId: String,
 ) {
     init {
-        require(externalId.isNotBlank()) { "publisher external id must not be blank" }
+        require(externalId.isNotBlank()) { "发布者外部 ID 不能为空" }
     }
 
     public companion object {
@@ -39,7 +39,7 @@ public data class TargetAddress(
     val accountId: String? = null,
 ) {
     init {
-        require(externalId.isNotBlank()) { "target external id must not be blank" }
+        require(externalId.isNotBlank()) { "消息目标外部 ID 不能为空" }
     }
 
     public companion object {
@@ -61,7 +61,7 @@ public data class TargetAddress(
     }
 
     public fun stableValue(): String {
-        // accountId is a routing preference and is intentionally excluded from target identity.
+        // accountId 是路由偏好，不属于目标身份的一部分。
         return listOf(
             platformId.value,
             kind.name,
@@ -79,7 +79,7 @@ public data class UpdateKey(
     val externalId: String,
 ) {
     init {
-        require(externalId.isNotBlank()) { "update external id must not be blank" }
+        require(externalId.isNotBlank()) { "更新外部 ID 不能为空" }
     }
 
     public val platformId: PlatformId

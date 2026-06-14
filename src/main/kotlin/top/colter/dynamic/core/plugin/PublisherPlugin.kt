@@ -1,7 +1,7 @@
 package top.colter.dynamic.core.plugin
 
-import top.colter.dynamic.core.data.PlatformId
 import top.colter.dynamic.core.data.PlatformDescriptor
+import top.colter.dynamic.core.data.PlatformId
 import top.colter.dynamic.core.data.PublisherInfo
 
 public interface PublisherLookupPlugin : Plugin {
@@ -47,16 +47,16 @@ public enum class FollowState {
 }
 
 public enum class FollowActionStatus {
-    /** The requested follow action completed successfully. */
+    /** 关注操作已成功完成。 */
     DONE,
 
-    /** No remote change was needed or the action was safely skipped. */
+    /** 不需要远端变更，或该操作已安全跳过。 */
     NOOP,
 
-    /** The platform attempted the action but it failed. */
+    /** 平台已尝试执行操作，但执行失败。 */
     FAILED,
 
-    /** The platform does not support this action. */
+    /** 平台不支持该操作。 */
     UNSUPPORTED,
 }
 

@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
 @JvmInline
 public value class SourceEventType(public val value: String) {
     init {
-        require(value.isNotBlank()) { "source event type must not be blank" }
+        require(value.isNotBlank()) { "来源事件类型不能为空" }
     }
 
     override fun toString(): String = value

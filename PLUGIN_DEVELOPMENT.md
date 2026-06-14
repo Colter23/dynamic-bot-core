@@ -51,12 +51,15 @@ drawAssets:
 - 插件专属 `TaskScheduler`
 - `sourceUpdatePublisher`
 - `commandPublisher`
+- `incomingMessagePublisher`
+- `messagePublisher`
 - `sourceStateStore`
 - `subscriptionQueryService`
 
 插件应把定时任务、网络连接和长时间工作挂到 context 提供的 scope 或 scheduler 上，便于主项目停止和重载。
 
 后端插件收到平台消息后，不直接广播内部事件，而是调用 `context.commandPublisher.publish(CommandPublishRequest(...))` 把原始命令文本提交给主项目。
+平台网关插件如需提交普通群聊/私聊消息，调用 `context.incomingMessagePublisher.publish(IncomingMessage(...))`；普通业务插件如需主动发送消息，调用 `context.messagePublisher.sendText(...)` 或 `sendBatches(...)`，消息会进入主项目 outbox，继续复用路由、媒体交付、重试和失败记录。
 
 ## 配置与私有数据
 
@@ -157,8 +160,36 @@ override suspend fun sendMessage(request: MessageDeliveryRequest): MessageSendRe
 - `PublisherFollowPlugin`：查询、关注、取消关注发布者。
 - `PublisherLoginProvider`：提供 Cookie 或二维码登录。
 - `LinkResolver`：解析平台链接，可返回动态更新、预览卡片或直接消息。
+- `IncomingMessageConsumerPlugin`：监听 QQ/其他平台的普通入站消息，可读取标准段和原始 payload。
 - `CommandContributor`：贡献命令处理器。
 - `ConfigurablePlugin`：暴露用户可编辑配置表单。
+
+### 普通消息插件示例
+
+```kotlin
+class EchoPlugin : IncomingMessageConsumerPlugin {
+    private lateinit var context: PluginContext
+
+    override suspend fun onLoad(context: PluginContext) {
+        this.context = context
+    }
+
+    override suspend fun onIncomingMessage(message: IncomingMessage) {
+        if (!message.text.contains("ping", ignoreCase = true)) return
+        context.messagePublisher.sendText(
+            target = message.target,
+            text = "pong",
+            options = PluginMessagePublishOptions(
+                retry = false,
+                expiresInSeconds = 60,
+            ),
+        )
+    }
+}
+```
+
+`IncomingMessage.rawPayload` 是平台原始事件字符串，例如 OneBot 插件会填入 `onebot-v11-json` 格式；通用插件应优先使用 `text`、`segments`、`target` 等标准字段，只有需要平台私有字段时再解析 raw。
+`PluginMessagePublishOptions.retry = false` 适合翻译、自动回复等实时性强的消息：主项目仍会尝试发送一次，但失败后不会进入重试队列。`expiresInSeconds` 用于避免软件重启或出口长时间不可用后再补发过期回复。
 
 ## 构建
 

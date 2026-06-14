@@ -51,6 +51,30 @@ class MessageSerializationTest {
     }
 
     @Test
+    fun shouldSerializeDeliveryPolicyAndDefaultWhenAbsent() {
+        val message = Message(
+            id = "message-policy",
+            time = 1_710_000_000,
+            deliveryPolicy = MessageDeliveryPolicy(retry = false, expiresAtEpochSeconds = 1_710_000_060),
+            targets = listOf(TargetAddress.of("qq", TargetKind.GROUP, "10001")),
+            batches = listOf(MessageBatch(listOf(MessageContent.Text("hello")))),
+        )
+
+        val json = coreJson.encodeToString(message)
+        val decoded = coreJson.decodeFromString<Message>(json)
+
+        assertTrue("\"deliveryPolicy\"" in json)
+        assertEquals(false, decoded.deliveryPolicy.retry)
+        assertEquals(1_710_000_060, decoded.deliveryPolicy.expiresAtEpochSeconds)
+
+        val legacyJson = coreJson.encodeToString(message.copy(deliveryPolicy = MessageDeliveryPolicy()))
+            .replace(""","deliveryPolicy":{"retry":true,"expiresAtEpochSeconds":null}""", "")
+        val legacyDecoded = coreJson.decodeFromString<Message>(legacyJson)
+
+        assertEquals(MessageDeliveryPolicy(), legacyDecoded.deliveryPolicy)
+    }
+
+    @Test
     fun shouldRejectNestedMergedForwardContent() {
         val nested = MessageContent.Forward(
             fallbackText = "nested",

@@ -9,9 +9,25 @@ public data class Message(
     val time: Long,
     val sourceUpdateKey: UpdateKey? = null,
     val renderVariant: String? = null,
+    val deliveryPolicy: MessageDeliveryPolicy = MessageDeliveryPolicy(),
     val targets: List<TargetAddress>,
     val batches: List<MessageBatch>,
 )
+
+@Serializable
+public data class MessageDeliveryPolicy(
+    val retry: Boolean = true,
+    val expiresAtEpochSeconds: Long? = null,
+) {
+    init {
+        require(expiresAtEpochSeconds == null || expiresAtEpochSeconds >= 0) {
+            "消息过期时间不能为负数"
+        }
+    }
+
+    public fun isExpired(nowEpochSeconds: Long): Boolean =
+        expiresAtEpochSeconds?.let { it <= nowEpochSeconds } == true
+}
 
 @Serializable
 public data class MessageBatch(
@@ -27,10 +43,10 @@ public data class ForwardNode(
     val batches: List<MessageBatch>,
 ) {
     init {
-        require(senderId.isNotBlank()) { "forward node sender id must not be blank" }
-        require(senderName.isNotBlank()) { "forward node sender name must not be blank" }
-        require(batches.isNotEmpty()) { "forward node batches must not be empty" }
-        require(!batches.containsForwardContent()) { "forward node must not contain nested forward content" }
+        require(senderId.isNotBlank()) { "合并转发节点发送者 ID 不能为空" }
+        require(senderName.isNotBlank()) { "合并转发节点发送者名称不能为空" }
+        require(batches.isNotEmpty()) { "合并转发节点消息内容不能为空" }
+        require(!batches.containsForwardContent()) { "合并转发节点不能包含嵌套的合并转发内容" }
     }
 }
 
@@ -99,7 +115,7 @@ public sealed interface MessageContent {
         val nodes: List<ForwardNode>,
     ) : MessageContent {
         init {
-            require(nodes.isNotEmpty()) { "forward nodes must not be empty" }
+            require(nodes.isNotEmpty()) { "合并转发节点不能为空" }
         }
     }
 }

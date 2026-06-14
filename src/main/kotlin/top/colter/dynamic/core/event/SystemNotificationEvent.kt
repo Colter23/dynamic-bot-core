@@ -25,9 +25,9 @@ public data class SystemNotificationPublishRequest(
     val details: Map<String, String> = emptyMap(),
 ) {
     init {
-        require(type.isNotBlank()) { "system notification type must not be blank" }
-        require(title.isNotBlank()) { "system notification title must not be blank" }
-        require(content.isNotBlank()) { "system notification content must not be blank" }
+        require(type.isNotBlank()) { "系统通知类型不能为空" }
+        require(title.isNotBlank()) { "系统通知标题不能为空" }
+        require(content.isNotBlank()) { "系统通知内容不能为空" }
     }
 }
 

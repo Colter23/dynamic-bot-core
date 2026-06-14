@@ -35,9 +35,9 @@ public data class MessageTargetSource(
     val state: MessageSinkRouteState = MessageSinkRouteState.READY,
 ) {
     init {
-        require(routeId.isNotBlank()) { "message target source route id must not be blank" }
-        require(transportId.isNotBlank()) { "message target source transport id must not be blank" }
-        require(accountId.isNotBlank()) { "message target source account id must not be blank" }
+        require(routeId.isNotBlank()) { "消息目标来源路由 ID 不能为空" }
+        require(transportId.isNotBlank()) { "消息目标来源传输 ID 不能为空" }
+        require(accountId.isNotBlank()) { "消息目标来源账号 ID 不能为空" }
     }
 }
 
@@ -128,6 +128,8 @@ public data class PluginContext(
     val sourceStateStore: SourceStateStore,
     val subscriptionQueryService: SubscriptionQueryService,
     val notificationPublisher: SystemNotificationPublisher = NoopSystemNotificationPublisher,
+    val incomingMessagePublisher: IncomingMessagePublisher = NoopIncomingMessagePublisher,
+    val messagePublisher: PluginMessagePublisher = NoopPluginMessagePublisher,
 )
 
 public interface PublisherSourcePlugin : Plugin {
@@ -260,9 +262,9 @@ public data class MessageSinkRoute(
     val mediaDeliveryProfileId: String = "",
 ) {
     init {
-        require(routeId.isNotBlank()) { "message sink route id must not be blank" }
-        require(transportId.isNotBlank()) { "message sink route transport id must not be blank" }
-        require(accountId.isNotBlank()) { "message sink route account id must not be blank" }
+        require(routeId.isNotBlank()) { "消息出口路由 ID 不能为空" }
+        require(transportId.isNotBlank()) { "消息出口路由传输 ID 不能为空" }
+        require(accountId.isNotBlank()) { "消息出口路由账号 ID 不能为空" }
     }
 
     public fun toTargetSource(): MessageTargetSource = MessageTargetSource(
@@ -292,7 +294,7 @@ public data class MessageSinkRoutingPolicy(
     val failureCooldownSeconds: Int = 60,
 ) {
     init {
-        require(failureCooldownSeconds >= 1) { "message sink failure cooldown must not be less than 1 second" }
+        require(failureCooldownSeconds >= 1) { "消息出口失败冷却时间不能小于 1 秒" }
     }
 }
 
