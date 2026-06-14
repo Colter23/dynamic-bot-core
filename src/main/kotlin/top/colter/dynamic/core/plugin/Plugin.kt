@@ -70,6 +70,8 @@ public sealed interface MessageSendResult {
         val sinkMessageId: String? = null,
         val sinkRouteId: String? = null,
         val sinkAccountId: String? = null,
+        val sinkTransportId: String? = null,
+        val sinkMessageIds: List<String> = emptyList(),
     ) : MessageSendResult
 
     public data class Failed(
@@ -83,7 +85,9 @@ public sealed interface MessageSendResult {
             sinkMessageId: String? = null,
             sinkRouteId: String? = null,
             sinkAccountId: String? = null,
-        ): MessageSendResult = Sent(sinkMessageId, sinkRouteId, sinkAccountId)
+            sinkTransportId: String? = null,
+            sinkMessageIds: List<String> = emptyList(),
+        ): MessageSendResult = Sent(sinkMessageId, sinkRouteId, sinkAccountId, sinkTransportId, sinkMessageIds)
 
         public fun failed(
             reason: String,

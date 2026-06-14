@@ -10,6 +10,7 @@ public data class IncomingMessage(
     val senderId: String,
     val botAccountId: String? = null,
     val messageId: String = "",
+    val replyTo: IncomingMessageReference? = null,
     val timestamp: Long = 0,
     val text: String = "",
     val segments: List<IncomingMessageSegment> = emptyList(),
@@ -19,6 +20,17 @@ public data class IncomingMessage(
 ) {
     init {
         require(senderId.isNotBlank()) { "入站消息发送者 ID 不能为空" }
+    }
+}
+
+@Serializable
+public data class IncomingMessageReference(
+    val messageId: String,
+    val senderId: String? = null,
+    val rawPayload: String? = null,
+) {
+    init {
+        require(messageId.isNotBlank()) { "入站消息回复 ID 不能为空" }
     }
 }
 

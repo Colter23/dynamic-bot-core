@@ -16,6 +16,11 @@ class IncomingMessageSerializationTest {
             senderId = "10086",
             botAccountId = "42",
             messageId = "123",
+            replyTo = IncomingMessageReference(
+                messageId = "100",
+                senderId = "42",
+                rawPayload = """{"type":"reply","data":{"id":"100"}}""",
+            ),
             timestamp = 1_710_000_000,
             text = "@42 hello",
             mentions = setOf("42"),
@@ -39,6 +44,8 @@ class IncomingMessageSerializationTest {
 
         assertTrue("\"type\":\"UNKNOWN\"" in json)
         assertEquals(message.rawPayload, decoded.rawPayload)
+        assertEquals("100", decoded.replyTo?.messageId)
+        assertEquals("42", decoded.replyTo?.senderId)
         assertEquals(setOf("42"), decoded.mentions)
         val unknown = assertIs<IncomingMessageSegment.Unknown>(decoded.segments.last())
         assertEquals("json", unknown.segmentType)
