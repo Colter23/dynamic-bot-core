@@ -1,6 +1,6 @@
 # 插件开发指南
 
-主项目会从 `plugins/` 目录加载受信任的 JVM 插件 JAR。插件运行在主进程内，当前仍处于开发期，插件 API 版本必须精确匹配 `CORE_PLUGIN_API_VERSION`。
+主项目会从 `plugins/` 目录加载受信任的 JVM 插件 JAR。插件运行在主进程内，插件 API 版本按主版本号判定兼容；官方插件建议直接填写当前 `CORE_PLUGIN_API_VERSION`。
 
 ## plugin.yml
 
@@ -11,7 +11,7 @@ id: onebot-gateway
 name: OneBot 网关插件
 version: 0.0.1
 mainClass: top.colter.dynamic.onebot.OneBotGatewayPlugin
-apiVersion: 4.0.0
+apiVersion: 1.0.0
 description: 通过 OneBot 发送消息并接收命令。
 author: dynamic-bot
 ```
@@ -85,7 +85,7 @@ context.dataStore.save("state", state.copy(lastSeen = "123"))
 
 ## 主项目领域服务
 
-`dynamic-bot-core` 只包含公共契约和数据模型，不包含 repository/table、插件加载器、事件总线、命令注册器、YAML 落盘实现或数据库实现。插件只依赖 `dynamic-bot-core:0.0.6` 时，从编译层面看不到主项目 runtime/storage 包。
+`dynamic-bot-core` 只包含公共契约和数据模型，不包含 repository/table、插件加载器、事件总线、命令注册器、YAML 落盘实现或数据库实现。插件只依赖 `dynamic-bot-core:0.0.1` 时，从编译层面看不到主项目 runtime/storage 包。
 
 插件不直接依赖 `top.colter.dynamic.core.repository.*`、`top.colter.dynamic.core.table.*`、`top.colter.dynamic.repository.*`、`top.colter.dynamic.table.*`、`top.colter.dynamic.plugin.*` 或 `top.colter.dynamic.event.*`。需要主项目领域状态时使用 context 中的窄服务：
 
