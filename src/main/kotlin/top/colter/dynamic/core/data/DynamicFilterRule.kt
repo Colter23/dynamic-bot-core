@@ -7,15 +7,22 @@ import kotlinx.serialization.Serializable
 public data class DynamicFilterRule(
     val id: Int,
     val subscriptionId: Int,
+    val action: DynamicFilterAction = DynamicFilterAction.BLOCK,
     val condition: FilterCondition,
     val createdAtEpochSeconds: Long,
 )
 
 @Serializable
+public enum class DynamicFilterAction {
+    BLOCK,
+    ALLOW,
+}
+
+@Serializable
 public sealed interface FilterCondition {
     @Serializable
-    @SerialName("HAS_BLOCK_KIND")
-    public data class HasBlockKind(
+    @SerialName("HAS_ELEMENT")
+    public data class HasElement(
         val kind: DynamicBlockKind,
     ) : FilterCondition
 
@@ -30,11 +37,5 @@ public sealed interface FilterCondition {
     @SerialName("TEXT_REGEX")
     public data class TextRegex(
         val pattern: String,
-    ) : FilterCondition
-
-    @Serializable
-    @SerialName("HAS_REFERENCE")
-    public data class HasReference(
-        val kind: DynamicReferenceKind? = null,
     ) : FilterCondition
 }
