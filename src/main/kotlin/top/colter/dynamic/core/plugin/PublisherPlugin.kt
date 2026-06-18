@@ -20,6 +20,15 @@ public interface PublisherLookupPlugin : Plugin {
     }
 }
 
+/**
+ * 批量查询用户发布者资料。
+ *
+ * 返回结果允许缺少部分 userId，调用方应把缺失项按未查询到资料处理。
+ */
+public interface PublisherBatchLookupPlugin : PublisherLookupPlugin {
+    public suspend fun fetchPublisherInfos(userIds: Collection<String>): Map<String, PublisherInfo>
+}
+
 public interface PublisherFollowPlugin : PublisherLookupPlugin {
 
     public suspend fun queryFollowState(userId: String): FollowState
