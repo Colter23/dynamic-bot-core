@@ -19,6 +19,12 @@ public enum class DynamicFilterAction {
 }
 
 @Serializable
+public enum class TextMatchMode {
+    CONTAINS,
+    REGEX,
+}
+
+@Serializable
 public sealed interface FilterCondition {
     @Serializable
     @SerialName("HAS_ELEMENT")
@@ -27,15 +33,10 @@ public sealed interface FilterCondition {
     ) : FilterCondition
 
     @Serializable
-    @SerialName("TEXT_CONTAINS")
-    public data class TextContains(
-        val value: String,
-        val ignoreCase: Boolean = true,
-    ) : FilterCondition
-
-    @Serializable
-    @SerialName("TEXT_REGEX")
-    public data class TextRegex(
-        val pattern: String,
+    @SerialName("TEXT_MATCH")
+    public data class TextMatch(
+        val text: String,
+        val mode: TextMatchMode = TextMatchMode.CONTAINS,
+        val ignoreCase: Boolean = mode == TextMatchMode.CONTAINS,
     ) : FilterCondition
 }
