@@ -26,22 +26,12 @@ public data class CommandInvocation(
     val context: CommandContext,
     val rawText: String,
     val traceId: String,
+    val replyToMessageId: String,
     val tokens: List<String>,
     val matchedPath: List<String>,
     val args: List<String>,
     val role: CommandRole,
 )
-
-public data class CommandPublishRequest(
-    val sourcePlugin: String,
-    val context: CommandContext,
-    val rawText: String,
-    val traceId: String,
-)
-
-public fun interface CommandPublisher {
-    public suspend fun publish(request: CommandPublishRequest)
-}
 
 public interface CommandHandler {
     public val spec: CommandSpec

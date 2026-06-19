@@ -11,8 +11,8 @@ id: onebot-gateway
 name: OneBot 网关插件
 version: 0.0.1
 mainClass: top.colter.dynamic.onebot.OneBotGatewayPlugin
-apiVersion: 1.0.0
-description: 通过 OneBot 发送消息并接收命令。
+apiVersion: 2.0.0
+description: 通过 OneBot 发送消息并接收入站消息。
 author: dynamic-bot
 ```
 
@@ -50,7 +50,6 @@ drawAssets:
 - 插件专属 `CoroutineScope`
 - 插件专属 `TaskScheduler`
 - `sourceUpdatePublisher`
-- `commandPublisher`
 - `incomingMessagePublisher`
 - `messagePublisher`
 - `sourceStateStore`
@@ -58,8 +57,44 @@ drawAssets:
 
 插件应把定时任务、网络连接和长时间工作挂到 context 提供的 scope 或 scheduler 上，便于主项目停止和重载。
 
-后端插件收到平台消息后，不直接广播内部事件，而是调用 `context.commandPublisher.publish(CommandPublishRequest(...))` 把原始命令文本提交给主项目。
-平台网关插件如需提交普通群聊/私聊消息，调用 `context.incomingMessagePublisher.publish(IncomingMessage(...))`；普通业务插件如需主动发送消息，调用 `context.messagePublisher.sendText(...)` 或 `sendBatches(...)`，消息会进入主项目 outbox，继续复用路由、媒体交付、重试和失败记录。
+平台网关插件收到平台消息后，不直接广播内部事件，也不自行判断命令；统一调用 `context.incomingMessagePublisher.publish(IncomingMessagePublishRequest(...))` 提交标准入站消息。
+主项目会注入真实 `sourcePlugin`，并在入站消息管线中识别命令、链接和普通消息。普通业务插件如需主动发送消息，调用 `context.messagePublisher.sendText(...)` 或 `sendBatches(...)`，消息会进入主项目 outbox，继续复用路由、媒体交付、重试和失败记录。
+
+### 入站消息链路
+
+平台网关插件只负责把平台事件映射为 `IncomingMessage`，再发布 `IncomingMessagePublishRequest`：
+
+```kotlin
+context.incomingMessagePublisher.publish(
+    IncomingMessagePublishRequest(
+        message = incomingMessage,
+        traceId = platformMessageId,
+        replyToMessageId = platformMessageId,
+    )
+)
+```
+
+`IncomingMessagePublishRequest` 不包含 `sourcePlugin`。主项目会按当前运行插件注入来源，插件不能伪造其他插件的来源。
+
+`traceId` 只用于日志、追踪和串联一次处理过程；`replyToMessageId` 表示平台侧回复目标，例如 QQ/OneBot/QQ 官方机器人中的原始消息 ID。平台消息有稳定消息 ID 时，通常同时填入 `traceId` 和 `replyToMessageId`；如果没有，主项目会生成追踪 ID，并按请求值、消息 ID、追踪 ID 的顺序补齐回复目标。
+
+入站管线会统一判断消息意图：
+
+- `Command`：去掉开头的当前 Bot at 后，符合主项目命令前缀。
+- `LinkText`：不是命令，且包含主项目支持解析的链接。
+- `PlainText`：普通文本。
+- `NonText`：没有可用文本，例如纯图片或未知段。
+
+命令处理应实现 `CommandContributor`，不要在平台网关或普通入站消费者中再解析一套命令。入站事件总线只用于主项目观察和内部触发，不是插件提交消息的入口。
+
+`IncomingMessageConsumerPlugin` 会收到 `IncomingMessageDispatchContext`。默认过滤器会接收 `PlainText` 和 `NonText`，但不会接收 `Command` 或 `LinkText`，避免普通自动回复、翻译等插件抢走命令和链接解析语义。确实需要观察这些消息时显式开启：
+
+```kotlin
+override val incomingMessageFilter = IncomingMessageFilter(
+    receiveCommandMessages = true,
+    receiveLinkMessages = true,
+)
+```
 
 ## 配置与私有数据
 
@@ -161,7 +196,7 @@ override suspend fun sendMessage(request: MessageDeliveryRequest): MessageSendRe
 - `PublisherFollowPlugin`：查询、关注、取消关注发布者。
 - `PublisherLoginProvider`：提供 Cookie 或二维码登录。
 - `LinkResolver`：解析平台链接，可返回动态更新、预览卡片或直接消息。
-- `IncomingMessageConsumerPlugin`：监听 QQ/其他平台的普通入站消息，可读取标准段和原始 payload。
+- `IncomingMessageConsumerPlugin`：监听 QQ/其他平台的入站消息上下文，可读取标准段、原始 payload、来源插件、追踪 ID、回复目标和管线识别出的消息意图；默认不接收命令和可解析链接消息。
 - `PluginAdminPageProvider`：提供插件自己的后台页面入口。
 - `PluginAdminApiProvider`：提供插件后台页面调用的插件私有 API。
 - `CommandContributor`：贡献命令处理器。
@@ -231,7 +266,8 @@ class EchoPlugin : IncomingMessageConsumerPlugin {
         this.context = context
     }
 
-    override suspend fun onIncomingMessage(message: IncomingMessage) {
+    override suspend fun onIncomingMessage(dispatch: IncomingMessageDispatchContext) {
+        val message = dispatch.message
         if (!message.text.contains("ping", ignoreCase = true)) return
         context.messagePublisher.sendText(
             target = message.target,
@@ -245,6 +281,7 @@ class EchoPlugin : IncomingMessageConsumerPlugin {
 }
 ```
 
+`dispatch.rawText` 是主项目用于命令和链接识别的规范化文本，例如群聊开头 at 当前 Bot 时会先去掉这个 at。`dispatch.intent` 可区分命令、链接文本、普通文本和非文本消息。
 `IncomingMessage.rawPayload` 是平台原始事件字符串，例如 OneBot 插件会填入 `onebot-v11-json` 格式；通用插件应优先使用 `text`、`segments`、`target` 等标准字段，只有需要平台私有字段时再解析 raw。
 `PluginMessagePublishOptions.retry = false` 适合翻译、自动回复等实时性强的消息：主项目仍会尝试发送一次，但失败后不会进入重试队列。`expiresInSeconds` 用于避免软件重启或出口长时间不可用后再补发过期回复。
 
