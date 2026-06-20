@@ -44,7 +44,7 @@ core 提供主程序和插件之间共享的基础能力，例如：
 ## 当前坐标
 
 ```text
-top.colter.dynamic:dynamic-bot-core:0.0.1
+top.colter.dynamic:dynamic-bot-core:0.0.2
 ```
 
 插件的 `plugin.yml` 里还会声明插件 API 版本。主程序加载插件时会检查版本是否匹配。
