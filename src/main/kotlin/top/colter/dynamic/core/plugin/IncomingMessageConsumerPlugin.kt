@@ -15,6 +15,12 @@ public sealed interface IncomingMessageIntent {
     public data object NonText : IncomingMessageIntent
 }
 
+public enum class IncomingBotDispatchPolicy {
+    CANONICAL,
+    ALL_RECEIVERS,
+    MENTIONED_ONLY,
+}
+
 public data class IncomingMessageFilter(
     val platformIds: Set<PlatformId> = emptySet(),
     val targetKinds: Set<TargetKind> = emptySet(),
@@ -22,6 +28,7 @@ public data class IncomingMessageFilter(
     val receiveCommandMessages: Boolean = false,
     val receiveLinkMessages: Boolean = false,
     val auditMode: IncomingMessageAuditMode = IncomingMessageAuditMode.NONE,
+    val botDispatchPolicy: IncomingBotDispatchPolicy = IncomingBotDispatchPolicy.CANONICAL,
 ) {
     public fun matches(message: IncomingMessage): Boolean {
         if (platformIds.isNotEmpty() && message.platformId !in platformIds) return false

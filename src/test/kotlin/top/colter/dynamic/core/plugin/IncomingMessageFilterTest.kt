@@ -17,6 +17,7 @@ class IncomingMessageFilterTest {
         val filter = IncomingMessageFilter()
 
         assertEquals(IncomingMessageAuditMode.NONE, filter.auditMode)
+        assertEquals(IncomingBotDispatchPolicy.CANONICAL, filter.botDispatchPolicy)
         assertFalse(filter.matches(context(IncomingMessageIntent.Command)))
         assertFalse(filter.matches(context(IncomingMessageIntent.LinkText)))
         assertTrue(filter.matches(context(IncomingMessageIntent.PlainText)))

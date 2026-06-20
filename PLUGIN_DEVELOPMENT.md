@@ -96,6 +96,8 @@ override val incomingMessageFilter = IncomingMessageFilter(
 )
 ```
 
+多 Bot 同时接收同一群消息时，普通消费者默认使用 `botDispatchPolicy = CANONICAL`：主项目会优先选择被明确 at 的 Bot；没有明确 at 时，使用消息路由里的主 Bot 账号；无法解析时才退回接收当前事件。插件确实需要观察每个 Bot 的入站副本时，可以显式设置 `IncomingBotDispatchPolicy.ALL_RECEIVERS`；只处理明确 at 当前 Bot 的消息时使用 `MENTIONED_ONLY`。
+
 ## 配置与私有数据
 
 配置和插件私有状态都使用 YAML，但语义和路径不同：
