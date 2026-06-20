@@ -14,6 +14,7 @@ public data class MessageDelivery(
     val messageRecordPolicyType: MessageRecordPolicyType = MessageRecordPolicyType.DURABLE,
     val transientExpiresAtEpochSeconds: Long? = null,
     val target: TargetAddress,
+    val targetName: String? = null,
     val status: DeliveryStatus,
     val attempts: Int,
     val sinkMessageId: String? = null,
