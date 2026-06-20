@@ -1,16 +1,23 @@
 package top.colter.dynamic.core.plugin
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import top.colter.dynamic.core.config.ConfigService
 import top.colter.dynamic.core.config.PluginDataStore
-import top.colter.dynamic.core.data.CommandTarget
 import top.colter.dynamic.core.data.MediaRef
 import top.colter.dynamic.core.data.Message
 import top.colter.dynamic.core.data.MessageBatch
 import top.colter.dynamic.core.data.MessageDelivery
+import top.colter.dynamic.core.data.MessageDeliveryPolicy
+import top.colter.dynamic.core.data.MessageImportance
+import top.colter.dynamic.core.data.MessageRecordPolicy
+import top.colter.dynamic.core.data.MessageVisibility
+import top.colter.dynamic.core.data.OutboundMessageKind
 import top.colter.dynamic.core.data.TargetKind
 import top.colter.dynamic.core.data.PlatformId
 import top.colter.dynamic.core.data.TargetAddress
+import top.colter.dynamic.core.data.UpdateKey
 import top.colter.dynamic.core.event.SourceUpdatePublisher
 import top.colter.dynamic.core.event.SubscriptionChangedEvent
 import top.colter.dynamic.core.event.NoopSystemNotificationPublisher
@@ -40,6 +47,7 @@ public data class MessageTargetSource(
     }
 }
 
+@Serializable
 public data class MessageDeliveryRequest(
     val delivery: MessageDelivery,
     val message: Message,
@@ -49,13 +57,43 @@ public data class MessageDeliveryRequest(
 
     public val batches: List<MessageBatch>
         get() = message.batches
+
+    public fun toSendRequest(): MessageSendRequest = MessageSendRequest(
+        message = message,
+        target = target,
+        delivery = delivery,
+    )
 }
 
-public data class CommandResultSendRequest(
-    val target: CommandTarget,
-    val chain: List<MessageBatch>,
-    val inReplyTo: String,
+@Serializable
+public data class OutboundMessagePublishRequest(
+    val sourcePlugin: String,
+    val messageId: String? = null,
+    val sourceUpdateKey: UpdateKey? = null,
+    val targets: List<TargetAddress>,
+    val batches: List<MessageBatch>,
+    val renderVariant: String,
+    val kind: OutboundMessageKind = OutboundMessageKind.NORMAL,
+    val importance: MessageImportance = MessageImportance.NORMAL,
+    val visibility: MessageVisibility = MessageVisibility.DEFAULT,
+    val recordPolicy: MessageRecordPolicy = MessageRecordPolicy.Durable,
+    val replyToMessageId: String? = null,
+    val correlationId: String? = null,
+    val deliveryPolicy: MessageDeliveryPolicy? = null,
 )
+
+@Serializable
+public data class MessageSendRequest(
+    val message: Message,
+    val target: TargetAddress,
+    val delivery: MessageDelivery? = null,
+) {
+    public val batches: List<MessageBatch>
+        get() = message.batches
+
+    public val replyToMessageId: String?
+        get() = message.replyToMessageId
+}
 
 public data class MessageRecallRequest(
     val target: TargetAddress,
@@ -64,35 +102,115 @@ public data class MessageRecallRequest(
     val sinkAccountId: String? = null,
 )
 
+@Serializable
 public sealed interface MessageSendResult {
+    public val receipts: List<MessageSinkSendReceipt>
+
+    @Serializable
+    @SerialName("SENT")
     public data class Sent(
-        val sinkMessageId: String? = null,
-        val sinkRouteId: String? = null,
-        val sinkAccountId: String? = null,
-        val sinkTransportId: String? = null,
-        val sinkMessageIds: List<String> = emptyList(),
+        override val receipts: List<MessageSinkSendReceipt> = emptyList(),
+    ) : MessageSendResult {
+        public val sinkMessageId: String?
+            get() = receipts.firstOrNull()?.sinkMessageId
+
+        public val sinkRouteId: String?
+            get() = receipts.firstOrNull()?.sinkRouteId
+
+        public val sinkAccountId: String?
+            get() = receipts.firstOrNull()?.sinkAccountId
+
+        public val sinkTransportId: String?
+            get() = receipts.firstOrNull()?.sinkTransportId
+
+        public val sinkMessageIds: List<String>
+            get() = receipts.map { it.sinkMessageId }.distinct()
+    }
+
+    @Serializable
+    @SerialName("PARTIALLY_SENT")
+    public data class PartiallySent(
+        override val receipts: List<MessageSinkSendReceipt>,
+        val reason: String,
     ) : MessageSendResult
 
+    @Serializable
+    @SerialName("FAILED")
     public data class Failed(
         val reason: String,
         val retryable: Boolean = true,
-        val partialSent: Boolean = false,
-    ) : MessageSendResult
+    ) : MessageSendResult {
+        override val receipts: List<MessageSinkSendReceipt> = emptyList()
+    }
 
     public companion object {
+        public fun receipt(
+            sinkMessageId: String,
+            sinkRouteId: String? = null,
+            sinkAccountId: String? = null,
+            sinkTransportId: String? = null,
+            target: TargetAddress? = null,
+            recallable: Boolean = true,
+        ): MessageSinkSendReceipt = MessageSinkSendReceipt(
+            sinkMessageId = sinkMessageId,
+            sinkRouteId = sinkRouteId,
+            sinkAccountId = sinkAccountId,
+            sinkTransportId = sinkTransportId,
+            target = target,
+            recallable = recallable,
+        )
+
         public fun sent(
             sinkMessageId: String? = null,
             sinkRouteId: String? = null,
             sinkAccountId: String? = null,
             sinkTransportId: String? = null,
             sinkMessageIds: List<String> = emptyList(),
-        ): MessageSendResult = Sent(sinkMessageId, sinkRouteId, sinkAccountId, sinkTransportId, sinkMessageIds)
+        ): MessageSendResult {
+            val ids = sinkMessageIds.mapNotNull { it.trim().takeIf(String::isNotBlank) }
+                .ifEmpty { listOfNotNull(sinkMessageId?.trim()?.takeIf(String::isNotBlank)) }
+            return Sent(
+                receipts = ids.distinct().map { id ->
+                    MessageSinkSendReceipt(
+                        sinkMessageId = id,
+                        sinkRouteId = sinkRouteId,
+                        sinkAccountId = sinkAccountId,
+                        sinkTransportId = sinkTransportId,
+                    )
+                },
+            )
+        }
+
+        public fun sent(receipts: List<MessageSinkSendReceipt>): MessageSendResult = Sent(receipts)
+
+        public fun partiallySent(
+            receipts: List<MessageSinkSendReceipt>,
+            reason: String,
+        ): MessageSendResult = PartiallySent(receipts, reason)
 
         public fun failed(
             reason: String,
             retryable: Boolean = true,
             partialSent: Boolean = false,
-        ): MessageSendResult = Failed(reason, retryable, partialSent)
+        ): MessageSendResult = if (partialSent) {
+            PartiallySent(emptyList(), reason)
+        } else {
+            Failed(reason, retryable)
+        }
+    }
+}
+
+@Serializable
+public data class MessageSinkSendReceipt(
+    val sinkMessageId: String,
+    val sinkRouteId: String? = null,
+    val sinkAccountId: String? = null,
+    val sinkTransportId: String? = null,
+    val target: TargetAddress? = null,
+    val recallable: Boolean = true,
+) {
+    init {
+        require(sinkMessageId.isNotBlank()) { "平台消息 ID 不能为空" }
     }
 }
 
@@ -157,9 +275,7 @@ public interface MessageSinkPlugin : Plugin {
     public val supportedTargetKinds: Set<TargetKind>
         get() = emptySet()
 
-    public suspend fun sendMessage(request: MessageDeliveryRequest): MessageSendResult = MessageSendResult.sent()
-
-    public suspend fun sendCommandResult(request: CommandResultSendRequest): MessageSendResult = MessageSendResult.sent()
+    public suspend fun sendMessage(request: MessageSendRequest): MessageSendResult = MessageSendResult.sent()
 
     public suspend fun recallMessage(request: MessageRecallRequest): MessageRecallResult = MessageRecallResult.unsupported()
 
@@ -303,12 +419,7 @@ public data class MessageSinkRoutingPolicy(
 public interface AccountRoutedMessageSinkPlugin : MessageSinkPlugin {
     public suspend fun listMessageSinkRoutes(target: TargetAddress? = null): List<MessageSinkRoute>
 
-    public suspend fun sendMessage(request: MessageDeliveryRequest, routeId: String): MessageSendResult
-
-    public suspend fun sendCommandResult(
-        request: CommandResultSendRequest,
-        routeId: String,
-    ): MessageSendResult = sendCommandResult(request)
+    public suspend fun sendMessage(request: MessageSendRequest, routeId: String): MessageSendResult
 
     public suspend fun recallMessage(request: MessageRecallRequest, routeId: String): MessageRecallResult =
         recallMessage(request)

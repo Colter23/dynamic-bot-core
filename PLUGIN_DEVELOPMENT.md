@@ -166,13 +166,14 @@ if (result.accepted) {
 
 ## 消息出口插件
 
-消息出口插件实现 `MessageSinkPlugin`。主项目会把每个目标拆成独立 `MessageDeliveryRequest`，并只路由到唯一匹配的 active sink：
+消息出口插件实现 `MessageSinkPlugin`。主项目会把每个目标拆成独立 `MessageSendRequest`，并只路由到唯一匹配的 active sink：
 
 ```kotlin
-override suspend fun sendMessage(request: MessageDeliveryRequest): MessageSendResult {
+override suspend fun sendMessage(request: MessageSendRequest): MessageSendResult {
     return runCatching {
         // request.target 是本次投递的唯一目标
         // request.message.batches 是需要发送的消息链
+        // request.replyToMessageId 是平台回复目标，不需要再塞进 MessageContent.Reply
         MessageSendResult.sent()
     }.getOrElse {
         MessageSendResult.failed(it.message ?: "消息发送失败")
@@ -182,13 +183,14 @@ override suspend fun sendMessage(request: MessageDeliveryRequest): MessageSendRe
 
 发送结果：
 
-- `MessageSendResult.Sent(sinkMessageId)`：主项目标记 delivery 为 `SENT`。
-- `MessageSendResult.Failed(reason, retryable = true)`：主项目按投递配置重试。
+- `MessageSendResult.Sent(receipts)`：主项目标记 delivery 为 `SENT`，并记录平台回执。
+- `MessageSendResult.PartiallySent(receipts, reason)`：主项目记录已有回执，但不会继续切换路线或重试，避免重复发送。
+- `MessageSendResult.Failed(reason, retryable = true)`：主项目按消息记录策略和投递配置决定是否重试。
 - `MessageSendResult.Failed(reason, retryable = false)`：主项目直接标记为终态失败。
 
-出口插件不再直接调用 `MessageDeliveryRepository`。命令回复使用 `sendCommandResult(CommandResultSendRequest)`，目前不进入持久化 outbox，但使用同一目标路由规则。
+出口插件不再直接调用 `MessageDeliveryRepository`。普通消息、命令回复、系统通知、解析进度提示都由主项目统一发布，再通过 `MessageSendRequest` 进入出口插件。消息是否完整持久化由 `MessageRecordPolicy` 决定：`DURABLE` 进入 outbox 并可重试，`TRANSIENT` 短期记录和保留回执，`EPHEMERAL` 只即时发送不入库。
 
-如平台支持撤回消息，可实现 `recallMessage(MessageRecallRequest)`；不支持的平台保持默认 `MessageRecallResult.Unsupported` 即可。`MessageSendResult.Sent(sinkMessageId)` 中的 `sinkMessageId` 会被主项目用于后续 best-effort 撤回。
+如平台支持撤回消息，可实现 `recallMessage(MessageRecallRequest)`；不支持的平台保持默认 `MessageRecallResult.Unsupported` 即可。`MessageSinkSendReceipt.sinkMessageId` 会被主项目用于后续 best-effort 撤回。
 
 ## 其他扩展接口
 

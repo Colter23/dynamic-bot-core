@@ -50,7 +50,7 @@ class MessageSinkPluginTest {
             )
 
             override suspend fun sendMessage(
-                request: MessageDeliveryRequest,
+                request: MessageSendRequest,
                 routeId: String,
             ): MessageSendResult = MessageSendResult.sent("100", sinkRouteId = routeId, sinkAccountId = "42")
         }
@@ -60,9 +60,12 @@ class MessageSinkPluginTest {
         assertEquals("onebot:qq:42", route.routeId)
 
         val result = MessageSendResult.sent("100", sinkRouteId = "onebot:qq:42", sinkAccountId = "42")
-        assertEquals(MessageSendResult.Sent("100", "onebot:qq:42", "42"), result)
+        val sent = result as MessageSendResult.Sent
+        assertEquals("100", sent.sinkMessageId)
+        assertEquals("onebot:qq:42", sent.sinkRouteId)
+        assertEquals("42", sent.sinkAccountId)
         assertEquals(
-            MessageSendResult.Failed("partial", retryable = false, partialSent = true),
+            MessageSendResult.PartiallySent(emptyList(), "partial"),
             MessageSendResult.failed("partial", retryable = false, partialSent = true),
         )
     }

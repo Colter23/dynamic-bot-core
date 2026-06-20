@@ -2,6 +2,10 @@ package top.colter.dynamic.core.plugin
 
 import top.colter.dynamic.core.data.MessageBatch
 import top.colter.dynamic.core.data.MessageContent
+import top.colter.dynamic.core.data.MessageImportance
+import top.colter.dynamic.core.data.MessageRecordPolicy
+import top.colter.dynamic.core.data.MessageVisibility
+import top.colter.dynamic.core.data.OutboundMessageKind
 import top.colter.dynamic.core.data.TargetAddress
 
 public interface PluginMessagePublisher {
@@ -46,6 +50,12 @@ public interface PluginMessagePublisher {
 public data class PluginMessagePublishOptions(
     val retry: Boolean = true,
     val expiresInSeconds: Long? = null,
+    val kind: OutboundMessageKind = OutboundMessageKind.NORMAL,
+    val importance: MessageImportance = MessageImportance.NORMAL,
+    val visibility: MessageVisibility = MessageVisibility.DEFAULT,
+    val recordPolicy: MessageRecordPolicy = MessageRecordPolicy.Durable,
+    val replyToMessageId: String? = null,
+    val correlationId: String? = null,
 ) {
     init {
         require(expiresInSeconds == null || expiresInSeconds >= 1) {
@@ -60,7 +70,20 @@ public data class PluginMessagePublishRequest(
     val batches: List<MessageBatch>,
     val renderVariant: String,
     val options: PluginMessagePublishOptions = PluginMessagePublishOptions(),
-)
+) {
+    public fun toOutboundRequest(): OutboundMessagePublishRequest = OutboundMessagePublishRequest(
+        sourcePlugin = sourcePlugin,
+        targets = targets,
+        batches = batches,
+        renderVariant = renderVariant,
+        kind = options.kind,
+        importance = options.importance,
+        visibility = options.visibility,
+        recordPolicy = options.recordPolicy,
+        replyToMessageId = options.replyToMessageId,
+        correlationId = options.correlationId,
+    )
+}
 
 public data class PluginMessagePublishResult(
     val accepted: Boolean,
@@ -82,6 +105,21 @@ public data class PluginMessagePublishResult(
             targetCount = targetCount,
             newDeliveryCount = newDeliveryCount,
             existingDeliveryCount = existingDeliveryCount,
+        )
+
+        public fun rejected(
+            messageId: String,
+            targetCount: Int,
+            newDeliveryCount: Int,
+            existingDeliveryCount: Int,
+            message: String,
+        ): PluginMessagePublishResult = PluginMessagePublishResult(
+            accepted = false,
+            messageId = messageId,
+            targetCount = targetCount,
+            newDeliveryCount = newDeliveryCount,
+            existingDeliveryCount = existingDeliveryCount,
+            message = message,
         )
 
         public fun failed(message: String): PluginMessagePublishResult = PluginMessagePublishResult(

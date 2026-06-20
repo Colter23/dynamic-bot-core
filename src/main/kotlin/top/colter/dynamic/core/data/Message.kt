@@ -8,11 +8,90 @@ public data class Message(
     val id: String,
     val time: Long,
     val sourceUpdateKey: UpdateKey? = null,
+    val sourcePlugin: String? = null,
     val renderVariant: String? = null,
+    val kind: OutboundMessageKind = OutboundMessageKind.NORMAL,
+    val importance: MessageImportance = MessageImportance.NORMAL,
+    val visibility: MessageVisibility = MessageVisibility.DEFAULT,
+    val recordPolicy: MessageRecordPolicy = MessageRecordPolicy.Durable,
+    val replyToMessageId: String? = null,
+    val correlationId: String? = null,
     val deliveryPolicy: MessageDeliveryPolicy = MessageDeliveryPolicy(),
     val targets: List<TargetAddress>,
     val batches: List<MessageBatch>,
 )
+
+@Serializable
+public enum class OutboundMessageKind {
+    NORMAL,
+    COMMAND_RESULT,
+    PROGRESS,
+    SYSTEM_NOTIFICATION,
+}
+
+@Serializable
+public enum class MessageImportance {
+    LOW,
+    NORMAL,
+    HIGH,
+}
+
+@Serializable
+public enum class MessageVisibility {
+    DEFAULT,
+    INTERNAL,
+    HIDDEN,
+}
+
+@Serializable
+public enum class MessageRecordPolicyType {
+    DURABLE,
+    TRANSIENT,
+    EPHEMERAL,
+}
+
+@Serializable
+public sealed interface MessageRecordPolicy {
+    public val retry: Boolean
+    public val retentionSeconds: Long?
+
+    @Serializable
+    @SerialName("DURABLE")
+    public data object Durable : MessageRecordPolicy {
+        override val retry: Boolean = true
+        override val retentionSeconds: Long? = null
+    }
+
+    @Serializable
+    @SerialName("TRANSIENT")
+    public data class Transient(
+        override val retentionSeconds: Long = DEFAULT_RETENTION_SECONDS,
+    ) : MessageRecordPolicy {
+        init {
+            require(retentionSeconds >= 1) { "临时消息保留时间至少为 1 秒" }
+        }
+
+        override val retry: Boolean = false
+    }
+
+    @Serializable
+    @SerialName("EPHEMERAL")
+    public data object Ephemeral : MessageRecordPolicy {
+        override val retry: Boolean = false
+        override val retentionSeconds: Long? = null
+    }
+
+    public companion object {
+        public const val DEFAULT_RETENTION_SECONDS: Long = 3_600
+    }
+}
+
+public val MessageRecordPolicy.policyType: MessageRecordPolicyType
+    get() = when (this) {
+        MessageRecordPolicy.Durable -> MessageRecordPolicyType.DURABLE
+        is MessageRecordPolicy.Transient -> MessageRecordPolicyType.TRANSIENT
+        MessageRecordPolicy.Ephemeral -> MessageRecordPolicyType.EPHEMERAL
+    }
 
 @Serializable
 public data class MessageDeliveryPolicy(

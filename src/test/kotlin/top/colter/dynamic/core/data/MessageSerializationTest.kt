@@ -7,6 +7,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
+import top.colter.dynamic.core.plugin.OutboundMessagePublishRequest
 
 class MessageSerializationTest {
     @Test
@@ -51,10 +52,17 @@ class MessageSerializationTest {
     }
 
     @Test
-    fun shouldSerializeDeliveryPolicyAndDefaultWhenAbsent() {
+    fun shouldSerializeOutboundPolicyAndDefaultWhenAbsent() {
         val message = Message(
             id = "message-policy",
             time = 1_710_000_000,
+            sourcePlugin = "main",
+            kind = OutboundMessageKind.PROGRESS,
+            importance = MessageImportance.LOW,
+            visibility = MessageVisibility.INTERNAL,
+            recordPolicy = MessageRecordPolicy.Transient(),
+            replyToMessageId = "incoming-1",
+            correlationId = "trace-1",
             deliveryPolicy = MessageDeliveryPolicy(retry = false, expiresAtEpochSeconds = 1_710_000_060),
             targets = listOf(TargetAddress.of("qq", TargetKind.GROUP, "10001")),
             batches = listOf(MessageBatch(listOf(MessageContent.Text("hello")))),
@@ -64,14 +72,64 @@ class MessageSerializationTest {
         val decoded = coreJson.decodeFromString<Message>(json)
 
         assertTrue("\"deliveryPolicy\"" in json)
+        assertTrue("\"recordPolicy\":{\"type\":\"TRANSIENT\"" in json)
+        assertTrue("\"policyType\"" !in json)
+        assertEquals("main", decoded.sourcePlugin)
+        assertEquals(OutboundMessageKind.PROGRESS, decoded.kind)
+        assertEquals(MessageImportance.LOW, decoded.importance)
+        assertEquals(MessageVisibility.INTERNAL, decoded.visibility)
+        assertEquals(MessageRecordPolicy.Transient(), decoded.recordPolicy)
+        assertEquals(MessageRecordPolicyType.TRANSIENT, decoded.recordPolicy.policyType)
+        assertEquals("incoming-1", decoded.replyToMessageId)
+        assertEquals("trace-1", decoded.correlationId)
         assertEquals(false, decoded.deliveryPolicy.retry)
         assertEquals(1_710_000_060, decoded.deliveryPolicy.expiresAtEpochSeconds)
 
-        val legacyJson = coreJson.encodeToString(message.copy(deliveryPolicy = MessageDeliveryPolicy()))
-            .replace(""","deliveryPolicy":{"retry":true,"expiresAtEpochSeconds":null}""", "")
+        val legacyJson = """
+            {
+              "id":"legacy-message",
+              "time":1710000000,
+              "sourceUpdateKey":null,
+              "renderVariant":null,
+              "targets":[{"platformId":"qq","kind":"GROUP","externalId":"10001","scopeId":null,"threadId":null,"accountId":null}],
+              "batches":[{"content":[{"type":"TEXT","fallbackText":"hello"}]}]
+            }
+        """.trimIndent()
         val legacyDecoded = coreJson.decodeFromString<Message>(legacyJson)
 
+        assertEquals(null, legacyDecoded.sourcePlugin)
+        assertEquals(OutboundMessageKind.NORMAL, legacyDecoded.kind)
+        assertEquals(MessageImportance.NORMAL, legacyDecoded.importance)
+        assertEquals(MessageVisibility.DEFAULT, legacyDecoded.visibility)
+        assertEquals(MessageRecordPolicy.Durable, legacyDecoded.recordPolicy)
+        assertEquals(null, legacyDecoded.replyToMessageId)
+        assertEquals(null, legacyDecoded.correlationId)
         assertEquals(MessageDeliveryPolicy(), legacyDecoded.deliveryPolicy)
+    }
+
+    @Test
+    fun shouldSerializeOutboundPublishRequestMetadata() {
+        val updateKey = UpdateKey.of(
+            PublisherKey.of("bilibili", PublisherKind.USER, "42"),
+            SourceEventType.DYNAMIC_CREATED,
+            "dynamic-1",
+        )
+        val request = OutboundMessagePublishRequest(
+            sourcePlugin = "bilibili-plugin",
+            messageId = "custom-message-id",
+            sourceUpdateKey = updateKey,
+            targets = listOf(TargetAddress.of("qq", TargetKind.GROUP, "10001")),
+            batches = listOf(MessageBatch(listOf(MessageContent.Text("hello")))),
+            renderVariant = "default",
+        )
+
+        val json = coreJson.encodeToString(request)
+        val decoded = coreJson.decodeFromString<OutboundMessagePublishRequest>(json)
+
+        assertTrue("\"messageId\":\"custom-message-id\"" in json)
+        assertTrue("\"sourceUpdateKey\"" in json)
+        assertEquals("custom-message-id", decoded.messageId)
+        assertEquals(updateKey, decoded.sourceUpdateKey)
     }
 
     @Test

@@ -1,10 +1,18 @@
 package top.colter.dynamic.core.data
 
+import kotlinx.serialization.Serializable
+
+@Serializable
 public data class MessageDelivery(
     val id: Int,
     val messageId: String,
     val sourceUpdateKey: UpdateKey? = null,
     val renderVariant: String? = null,
+    val messageKind: OutboundMessageKind = OutboundMessageKind.NORMAL,
+    val messageImportance: MessageImportance = MessageImportance.NORMAL,
+    val messageVisibility: MessageVisibility = MessageVisibility.DEFAULT,
+    val messageRecordPolicyType: MessageRecordPolicyType = MessageRecordPolicyType.DURABLE,
+    val transientExpiresAtEpochSeconds: Long? = null,
     val target: TargetAddress,
     val status: DeliveryStatus,
     val attempts: Int,
@@ -18,9 +26,11 @@ public data class MessageDelivery(
     val updatedAtEpochSeconds: Long,
 )
 
+@Serializable
 public enum class DeliveryStatus {
     PENDING,
     SENDING,
     SENT,
+    PARTIALLY_SENT,
     FAILED,
 }
