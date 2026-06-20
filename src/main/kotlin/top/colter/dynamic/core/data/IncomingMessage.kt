@@ -24,6 +24,75 @@ public data class IncomingMessage(
 }
 
 @Serializable
+public enum class IncomingMessageRecordPolicyType {
+    NONE,
+    TRACE,
+    AUDIT,
+}
+
+@Serializable
+public sealed interface IncomingMessageRecordPolicy {
+    public val retentionSeconds: Long?
+
+    @Serializable
+    @SerialName("NONE")
+    public data object None : IncomingMessageRecordPolicy {
+        override val retentionSeconds: Long? = null
+    }
+
+    @Serializable
+    @SerialName("TRACE")
+    public data class Trace(
+        override val retentionSeconds: Long = DEFAULT_RETENTION_SECONDS,
+    ) : IncomingMessageRecordPolicy {
+        init {
+            require(retentionSeconds >= 1) { "入站追踪记录保留时间至少为 1 秒" }
+        }
+    }
+
+    @Serializable
+    @SerialName("AUDIT")
+    public data object Audit : IncomingMessageRecordPolicy {
+        override val retentionSeconds: Long? = null
+    }
+
+    public companion object {
+        public const val DEFAULT_RETENTION_SECONDS: Long = 7L * 24 * 60 * 60
+    }
+}
+
+public val IncomingMessageRecordPolicy.policyType: IncomingMessageRecordPolicyType
+    get() = when (this) {
+        IncomingMessageRecordPolicy.None -> IncomingMessageRecordPolicyType.NONE
+        is IncomingMessageRecordPolicy.Trace -> IncomingMessageRecordPolicyType.TRACE
+        IncomingMessageRecordPolicy.Audit -> IncomingMessageRecordPolicyType.AUDIT
+    }
+
+@Serializable
+public enum class IncomingMessageAuditMode {
+    NONE,
+    TRACE,
+    AUDIT,
+}
+
+@Serializable
+public enum class IncomingProcessingStage {
+    COMMAND_PARSE,
+    COMMAND_EXECUTE,
+    LINK_PARSE,
+    PLUGIN_CONSUMER,
+}
+
+@Serializable
+public enum class IncomingProcessingResult {
+    IGNORED,
+    MATCHED,
+    SUCCEEDED,
+    REJECTED,
+    FAILED,
+}
+
+@Serializable
 public data class IncomingMessageReference(
     val messageId: String,
     val senderId: String? = null,

@@ -1,9 +1,11 @@
 package top.colter.dynamic.core.plugin
 
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import top.colter.dynamic.core.data.CommandContext
+import top.colter.dynamic.core.data.IncomingMessageAuditMode
 import top.colter.dynamic.core.data.IncomingMessage
 import top.colter.dynamic.core.data.PlatformId
 import top.colter.dynamic.core.data.TargetAddress
@@ -14,6 +16,7 @@ class IncomingMessageFilterTest {
     fun `default filter should receive plain and non text only`() {
         val filter = IncomingMessageFilter()
 
+        assertEquals(IncomingMessageAuditMode.NONE, filter.auditMode)
         assertFalse(filter.matches(context(IncomingMessageIntent.Command)))
         assertFalse(filter.matches(context(IncomingMessageIntent.LinkText)))
         assertTrue(filter.matches(context(IncomingMessageIntent.PlainText)))
@@ -29,6 +32,13 @@ class IncomingMessageFilterTest {
 
         assertTrue(filter.matches(context(IncomingMessageIntent.Command)))
         assertTrue(filter.matches(context(IncomingMessageIntent.LinkText)))
+    }
+
+    @Test
+    fun `filter should expose explicit incoming audit mode`() {
+        val filter = IncomingMessageFilter(auditMode = IncomingMessageAuditMode.TRACE)
+
+        assertEquals(IncomingMessageAuditMode.TRACE, filter.auditMode)
     }
 
     private fun context(intent: IncomingMessageIntent): IncomingMessageDispatchContext {

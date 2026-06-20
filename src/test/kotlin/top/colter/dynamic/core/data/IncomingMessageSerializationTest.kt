@@ -6,6 +6,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
+import top.colter.dynamic.core.plugin.IncomingMessagePublishRequest
 
 class IncomingMessageSerializationTest {
     @Test
@@ -50,5 +51,48 @@ class IncomingMessageSerializationTest {
         val unknown = assertIs<IncomingMessageSegment.Unknown>(decoded.segments.last())
         assertEquals("json", unknown.segmentType)
         assertEquals("""{"type":"json","data":{"data":"{}"}}""", unknown.rawPayload)
+    }
+
+    @Test
+    fun `incoming record policy should serialize trace retention`() {
+        val policy: IncomingMessageRecordPolicy = IncomingMessageRecordPolicy.Trace()
+
+        val json = coreJson.encodeToString(policy)
+        val decoded = coreJson.decodeFromString<IncomingMessageRecordPolicy>(json)
+
+        assertTrue("\"type\":\"TRACE\"" in json)
+        val trace = assertIs<IncomingMessageRecordPolicy.Trace>(decoded)
+        assertEquals(7L * 24 * 60 * 60, trace.retentionSeconds)
+        assertEquals(IncomingMessageRecordPolicyType.TRACE, trace.policyType)
+    }
+
+    @Test
+    fun `incoming publish request should serialize audit metadata`() {
+        val request = IncomingMessagePublishRequest(
+            message = IncomingMessage(
+                platformId = PlatformId.of("onebot"),
+                target = TargetAddress.of("onebot", TargetKind.GROUP, "10001"),
+                senderId = "20001",
+                messageId = "message-1",
+                text = "/db help",
+            ),
+            traceId = "trace-1",
+            replyToMessageId = "message-1",
+            receivedAtEpochSeconds = 1_710_000_001,
+            dedupeKey = "onebot:10001:message-1",
+            sourceEventId = "event-1",
+            recordPolicyHint = IncomingMessageRecordPolicy.Audit,
+        )
+
+        val json = coreJson.encodeToString(request)
+        val decoded = coreJson.decodeFromString<IncomingMessagePublishRequest>(json)
+
+        assertTrue("\"recordPolicyHint\":{\"type\":\"AUDIT\"}" in json)
+        assertEquals("trace-1", decoded.traceId)
+        assertEquals("message-1", decoded.replyToMessageId)
+        assertEquals(1_710_000_001, decoded.receivedAtEpochSeconds)
+        assertEquals("onebot:10001:message-1", decoded.dedupeKey)
+        assertEquals("event-1", decoded.sourceEventId)
+        assertEquals(IncomingMessageRecordPolicy.Audit, decoded.recordPolicyHint)
     }
 }

@@ -1,7 +1,10 @@
 package top.colter.dynamic.core.plugin
 
+import kotlinx.serialization.Serializable
 import top.colter.dynamic.core.data.CommandContext
+import top.colter.dynamic.core.data.IncomingMessageAuditMode
 import top.colter.dynamic.core.data.IncomingMessage
+import top.colter.dynamic.core.data.IncomingMessageRecordPolicy
 import top.colter.dynamic.core.data.PlatformId
 import top.colter.dynamic.core.data.TargetKind
 
@@ -18,6 +21,7 @@ public data class IncomingMessageFilter(
     val requireRawPayload: Boolean = false,
     val receiveCommandMessages: Boolean = false,
     val receiveLinkMessages: Boolean = false,
+    val auditMode: IncomingMessageAuditMode = IncomingMessageAuditMode.NONE,
 ) {
     public fun matches(message: IncomingMessage): Boolean {
         if (platformIds.isNotEmpty() && message.platformId !in platformIds) return false
@@ -54,10 +58,15 @@ public interface IncomingMessageConsumerPlugin : Plugin {
     public suspend fun onIncomingMessage(context: IncomingMessageDispatchContext)
 }
 
+@Serializable
 public data class IncomingMessagePublishRequest(
     val message: IncomingMessage,
     val traceId: String = "",
     val replyToMessageId: String? = null,
+    val receivedAtEpochSeconds: Long? = null,
+    val dedupeKey: String? = null,
+    val sourceEventId: String? = null,
+    val recordPolicyHint: IncomingMessageRecordPolicy = IncomingMessageRecordPolicy.None,
 )
 
 public fun interface IncomingMessagePublisher {

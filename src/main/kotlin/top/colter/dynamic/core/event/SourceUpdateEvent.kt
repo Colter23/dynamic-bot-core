@@ -13,6 +13,7 @@ public data class SourceUpdatePublishRequest(
     val update: SourceUpdate,
     val deliveryTarget: Subscriber? = null,
     val deliveryTag: String? = null,
+    val correlationId: String? = null,
     val publisherPersistenceMode: PublisherPersistenceMode = PublisherPersistenceMode.UPSERT,
 )
 
