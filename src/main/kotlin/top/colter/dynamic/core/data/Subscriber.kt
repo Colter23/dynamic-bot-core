@@ -4,7 +4,7 @@ public data class Subscriber(
     val id: Int,
     val address: TargetAddress,
     val name: String,
-    val state: EntityState,
+    val state: SubscriberState = SubscriberState.ACTIVE,
     val createTime: Long,
     val createUser: Int,
     val avatar: MediaRef? = null,

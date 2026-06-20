@@ -97,6 +97,7 @@ public val MessageRecordPolicy.policyType: MessageRecordPolicyType
 public data class MessageDeliveryPolicy(
     val retry: Boolean = true,
     val expiresAtEpochSeconds: Long? = null,
+    val requireActiveTarget: Boolean = true,
 ) {
     init {
         require(expiresAtEpochSeconds == null || expiresAtEpochSeconds >= 0) {
