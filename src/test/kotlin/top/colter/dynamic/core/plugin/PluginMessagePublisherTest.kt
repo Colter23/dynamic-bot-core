@@ -6,6 +6,8 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlinx.coroutines.runBlocking
 import top.colter.dynamic.core.data.MessageContent
+import top.colter.dynamic.core.data.MessageRecordPolicy
+import top.colter.dynamic.core.data.OutboundMessageKind
 import top.colter.dynamic.core.data.TargetAddress
 import top.colter.dynamic.core.data.TargetKind
 
@@ -17,6 +19,15 @@ class PluginMessagePublisherTest {
         assertFailsWith<IllegalArgumentException> {
             PluginMessagePublishOptions(expiresInSeconds = 0)
         }
+    }
+
+    @Test
+    fun `publish options should default to transient interaction reply`() {
+        val options = PluginMessagePublishOptions()
+
+        assertEquals(null, options.retry)
+        assertEquals(OutboundMessageKind.INTERACTION_REPLY, options.kind)
+        assertEquals(MessageRecordPolicy.Transient(), options.recordPolicy)
     }
 
     @Test

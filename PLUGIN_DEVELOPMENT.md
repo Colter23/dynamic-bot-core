@@ -58,7 +58,7 @@ drawAssets:
 插件应把定时任务、网络连接和长时间工作挂到 context 提供的 scope 或 scheduler 上，便于主项目停止和重载。
 
 平台网关插件收到平台消息后，不直接广播内部事件，也不自行判断命令；统一调用 `context.incomingMessagePublisher.publish(IncomingMessagePublishRequest(...))` 提交标准入站消息。
-主项目会注入真实 `sourcePlugin`，并在入站消息管线中识别命令、链接和普通消息。普通业务插件如需主动发送消息，调用 `context.messagePublisher.sendText(...)` 或 `sendBatches(...)`，消息会进入主项目 outbox，继续复用路由、媒体交付、重试和失败记录。
+主项目会注入真实 `sourcePlugin`，并在入站消息管线中识别命令、链接和普通消息。普通业务插件如需主动发送消息，调用 `context.messagePublisher.sendText(...)` 或 `sendBatches(...)`，默认会按“交互回复”短期记录并同步发送，继续复用主项目路由、媒体交付、回执和失败记录。插件确实要发送长期业务消息时，应显式设置 `recordPolicy = MessageRecordPolicy.Durable`；如长期消息不需要失败重试，再额外设置 `retry = false`。
 
 ### 入站消息链路
 
@@ -287,7 +287,7 @@ class EchoPlugin : IncomingMessageConsumerPlugin {
 
 `dispatch.rawText` 是主项目用于命令和链接识别的规范化文本，例如群聊开头 at 当前 Bot 时会先去掉这个 at。`dispatch.intent` 可区分命令、链接文本、普通文本和非文本消息。
 `IncomingMessage.rawPayload` 是平台原始事件字符串，例如 OneBot 插件会填入 `onebot-v11-json` 格式；通用插件应优先使用 `text`、`segments`、`target` 等标准字段，只有需要平台私有字段时再解析 raw。
-`PluginMessagePublishOptions.retry = false` 适合翻译、自动回复等实时性强的消息：主项目仍会尝试发送一次，但失败后不会进入重试队列。`expiresInSeconds` 用于避免软件重启或出口长时间不可用后再补发过期回复。
+`PluginMessagePublishOptions` 默认适合翻译、自动回复等实时性强的消息：`kind = INTERACTION_REPLY`，`recordPolicy = TRANSIENT`，主项目会尝试发送一次并保留短期记录，失败后不会进入长期重试队列。`retry = null` 表示按记录策略决定是否重试；`expiresInSeconds` 可进一步限制消息有效期，避免出口长时间不可用后再补发过期回复。
 
 ## 构建
 

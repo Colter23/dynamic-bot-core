@@ -48,12 +48,12 @@ public interface PluginMessagePublisher {
 }
 
 public data class PluginMessagePublishOptions(
-    val retry: Boolean = true,
+    val retry: Boolean? = null,
     val expiresInSeconds: Long? = null,
-    val kind: OutboundMessageKind = OutboundMessageKind.NORMAL,
+    val kind: OutboundMessageKind = OutboundMessageKind.INTERACTION_REPLY,
     val importance: MessageImportance = MessageImportance.NORMAL,
     val visibility: MessageVisibility = MessageVisibility.DEFAULT,
-    val recordPolicy: MessageRecordPolicy = MessageRecordPolicy.Durable,
+    val recordPolicy: MessageRecordPolicy = MessageRecordPolicy.Transient(),
     val replyToMessageId: String? = null,
     val correlationId: String? = null,
 ) {

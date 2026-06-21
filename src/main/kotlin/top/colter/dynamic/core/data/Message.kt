@@ -24,9 +24,13 @@ public data class Message(
 @Serializable
 public enum class OutboundMessageKind {
     NORMAL,
+    SOURCE_UPDATE,
+    LINK_RESULT,
     COMMAND_RESULT,
+    INTERACTION_REPLY,
     PROGRESS,
     SYSTEM_NOTIFICATION,
+    MANUAL,
 }
 
 @Serializable
