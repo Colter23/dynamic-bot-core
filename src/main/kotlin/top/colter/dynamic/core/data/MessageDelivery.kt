@@ -32,6 +32,7 @@ public enum class DeliveryStatus {
     PENDING,
     SENDING,
     SENT,
+    SEND_UNKNOWN,
     PARTIALLY_SENT,
     FAILED,
 }

@@ -68,6 +68,15 @@ class MessageSinkPluginTest {
             MessageSendResult.PartiallySent(emptyList(), "partial"),
             MessageSendResult.failed("partial", retryable = false, partialSent = true),
         )
+
+        val uncertain = MessageSendResult.uncertain(
+            reason = "发送状态未知",
+            sinkRouteId = "onebot:qq:42",
+            sinkAccountId = "42",
+        ) as MessageSendResult.Uncertain
+        assertEquals("发送状态未知", uncertain.reason)
+        assertEquals("onebot:qq:42", uncertain.sinkRouteId)
+        assertEquals("42", uncertain.sinkAccountId)
     }
 
     @Test

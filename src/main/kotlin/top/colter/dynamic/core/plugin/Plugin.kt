@@ -135,6 +135,17 @@ public sealed interface MessageSendResult {
     ) : MessageSendResult
 
     @Serializable
+    @SerialName("UNCERTAIN")
+    public data class Uncertain(
+        val reason: String,
+        val sinkRouteId: String? = null,
+        val sinkAccountId: String? = null,
+        val sinkTransportId: String? = null,
+    ) : MessageSendResult {
+        override val receipts: List<MessageSinkSendReceipt> = emptyList()
+    }
+
+    @Serializable
     @SerialName("FAILED")
     public data class Failed(
         val reason: String,
@@ -187,6 +198,18 @@ public sealed interface MessageSendResult {
             receipts: List<MessageSinkSendReceipt>,
             reason: String,
         ): MessageSendResult = PartiallySent(receipts, reason)
+
+        public fun uncertain(
+            reason: String,
+            sinkRouteId: String? = null,
+            sinkAccountId: String? = null,
+            sinkTransportId: String? = null,
+        ): MessageSendResult = Uncertain(
+            reason = reason,
+            sinkRouteId = sinkRouteId,
+            sinkAccountId = sinkAccountId,
+            sinkTransportId = sinkTransportId,
+        )
 
         public fun failed(
             reason: String,
