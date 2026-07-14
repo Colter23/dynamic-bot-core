@@ -9,6 +9,35 @@ public enum class PublisherPersistenceMode {
     READ_ONLY,
 }
 
+/**
+ * 来源更新的投递用途。
+ *
+ * 该类型由 [SourceUpdatePublishRequest.deliveryTag] 推导，保留原有请求构造方式，
+ * 使按需预览能够与订阅推送明确区分。
+ */
+public enum class SourceUpdateDeliveryMode {
+    SUBSCRIPTION,
+    LINK_PREVIEW,
+    MANUAL_QUERY,
+    ;
+
+    public val isOnDemandPreview: Boolean
+        get() = this != SUBSCRIPTION
+}
+
+public object SourceUpdateDeliveryTags {
+    public const val LINK_PREVIEW: String = "link-parse"
+    public const val MANUAL_QUERY: String = "manual-query"
+
+    public fun modeOf(tag: String?): SourceUpdateDeliveryMode {
+        return when (tag?.trim()) {
+            LINK_PREVIEW -> SourceUpdateDeliveryMode.LINK_PREVIEW
+            MANUAL_QUERY -> SourceUpdateDeliveryMode.MANUAL_QUERY
+            else -> SourceUpdateDeliveryMode.SUBSCRIPTION
+        }
+    }
+}
+
 public data class SourceUpdatePublishRequest(
     val sourcePlugin: String,
     val update: SourceUpdate,
@@ -18,6 +47,9 @@ public data class SourceUpdatePublishRequest(
     val correlationId: String? = null,
     val publisherPersistenceMode: PublisherPersistenceMode = PublisherPersistenceMode.UPSERT,
 )
+
+public val SourceUpdatePublishRequest.deliveryMode: SourceUpdateDeliveryMode
+    get() = SourceUpdateDeliveryTags.modeOf(deliveryTag)
 
 public enum class SourceUpdatePublishStatus {
     ENQUEUED,
