@@ -33,6 +33,11 @@ class IncomingMessageSerializationTest {
                     rawPayload = """{"type":"at","data":{"qq":"42"}}""",
                 ),
                 IncomingMessageSegment.Text(" hello"),
+                IncomingMessageSegment.Link(
+                    url = "https://b23.tv/demo",
+                    title = "测试视频",
+                    rawPayload = """{"type":"json","data":{"url":"https://b23.tv/demo"}}""",
+                ),
                 IncomingMessageSegment.Unknown(
                     segmentType = "json",
                     rawPayload = """{"type":"json","data":{"data":"{}"}}""",
@@ -48,6 +53,9 @@ class IncomingMessageSerializationTest {
         assertEquals("100", decoded.replyTo?.messageId)
         assertEquals("42", decoded.replyTo?.senderId)
         assertEquals(setOf("42"), decoded.mentions)
+        val link = assertIs<IncomingMessageSegment.Link>(decoded.segments[2])
+        assertEquals("https://b23.tv/demo", link.url)
+        assertEquals("测试视频", link.title)
         val unknown = assertIs<IncomingMessageSegment.Unknown>(decoded.segments.last())
         assertEquals("json", unknown.segmentType)
         assertEquals("""{"type":"json","data":{"data":"{}"}}""", unknown.rawPayload)

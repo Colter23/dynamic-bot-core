@@ -115,6 +115,18 @@ public sealed interface IncomingMessageSegment {
     ) : IncomingMessageSegment
 
     @Serializable
+    @SerialName("LINK")
+    public data class Link(
+        val url: String,
+        val title: String? = null,
+        override val rawPayload: String? = null,
+    ) : IncomingMessageSegment {
+        init {
+            require(url.isNotBlank()) { "入站链接地址不能为空" }
+        }
+    }
+
+    @Serializable
     @SerialName("MENTION")
     public data class Mention(
         val targetId: String,

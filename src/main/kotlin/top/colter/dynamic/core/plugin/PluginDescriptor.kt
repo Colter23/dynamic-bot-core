@@ -1,6 +1,6 @@
 package top.colter.dynamic.core.plugin
 
-public const val CORE_PLUGIN_API_VERSION: String = "2.0.0"
+public const val CORE_PLUGIN_API_VERSION: String = "3.0.0"
 
 public data class PluginDescriptor(
     val id: String,
