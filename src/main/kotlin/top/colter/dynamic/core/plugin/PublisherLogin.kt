@@ -68,10 +68,17 @@ public data class PublisherLoginResult(
 )
 
 public data class PublisherQrLoginChallenge(
-    val qrContent: String,
+    val qrContent: String? = null,
+    val qrImageBytes: ByteArray? = null,
     val expiresAtEpochSeconds: Long? = null,
     val message: String? = null,
     val instruction: String? = null,
     val validityHint: String? = null,
     val statusPollIntervalMillis: Long? = null,
-)
+) {
+    init {
+        require(!qrContent.isNullOrBlank() || qrImageBytes?.isNotEmpty() == true) {
+            "二维码登录必须提供二维码内容或图片"
+        }
+    }
+}
