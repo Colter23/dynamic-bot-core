@@ -290,6 +290,19 @@ public interface MessageSinkPlugin : Plugin {
     public val mediaDeliveryProfileId: String
         get() = ""
 
+    /**
+     * 本出口的媒体交付模型，决定主程序要不要替它把媒体引用改写成"下游能拿到"的形式。
+     *
+     * - [MessageSinkMediaDeliveryModel.RELAY]（默认）：插件把引用交给下游（客户端/平台）去取，
+     *   主程序需要按 profile 与出口建议改写成签名链接或客户端可读路径。
+     * - [MessageSinkMediaDeliveryModel.SELF_MANAGED]：插件自己读取本地媒体并交付给平台
+     *   （如 QQ 官方机器人走分片上传），主程序应原样交出引用，任何改写都是多余甚至有害的。
+     *
+     * 默认值保证既有插件行为不变；两个取值已覆盖"由谁搬运字节"的全部情况。
+     */
+    public val mediaDeliveryModel: MessageSinkMediaDeliveryModel
+        get() = MessageSinkMediaDeliveryModel.RELAY
+
     public val supportedMessageFeatures: Set<MessageSinkFeature>
         get() = emptySet()
 
@@ -320,6 +333,20 @@ public interface MessageSinkPlugin : Plugin {
 
 public enum class MessageSinkFeature {
     MERGED_FORWARD,
+}
+
+/**
+ * 出口的媒体交付模型：字节由谁搬运到平台。
+ *
+ * 这个区分决定了主程序是否应该改写媒体引用——它是"能力"（插件固有属性），
+ * 而不是"策略"（profile 配置），因此声明在插件上而不是路由上。
+ */
+public enum class MessageSinkMediaDeliveryModel {
+    /** 转发型：插件把媒体引用交给下游（客户端/平台）去取，主程序需按下游可达性改写。 */
+    RELAY,
+
+    /** 自处理型：插件自己读取本地媒体并交付给平台，主程序原样交出引用即可。 */
+    SELF_MANAGED,
 }
 
 public interface MessageSinkMediaDeliveryAdvisor {
