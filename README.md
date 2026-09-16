@@ -2,7 +2,9 @@
 
 dynamic-bot-core 是 dynamic-bot 的公共依赖库。普通用户通常不需要单独安装它；主程序和插件会在构建时依赖它。
 
-如果你只是使用 dynamic-bot，请优先阅读主程序和插件 README。
+主项目：[dynamic-bot](https://github.com/Colter23/dynamic-bot)
+
+如果你只是使用 dynamic-bot，请优先阅读主项目和插件 README。
 
 ## 它是什么
 
