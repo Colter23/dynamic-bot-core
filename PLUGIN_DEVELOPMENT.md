@@ -122,7 +122,7 @@ context.dataStore.save("state", state.copy(lastSeen = "123"))
 
 ## 主项目领域服务
 
-`dynamic-bot-core` 只包含公共契约和数据模型，不包含 repository/table、插件加载器、事件总线、命令注册器、YAML 落盘实现或数据库实现。插件只依赖 `dynamic-bot-core:0.0.4` 时，从编译层面看不到主项目 runtime/storage 包。
+`dynamic-bot-core` 只包含公共契约和数据模型，不包含 repository/table、插件加载器、事件总线、命令注册器、YAML 落盘实现或数据库实现。插件只依赖 `dynamic-bot-core:0.0.5` 时，从编译层面看不到主项目 runtime/storage 包。
 
 插件不直接依赖 `top.colter.dynamic.core.repository.*`、`top.colter.dynamic.core.table.*`、`top.colter.dynamic.repository.*`、`top.colter.dynamic.table.*`、`top.colter.dynamic.plugin.*` 或 `top.colter.dynamic.event.*`。需要主项目领域状态时使用 context 中的窄服务：
 
