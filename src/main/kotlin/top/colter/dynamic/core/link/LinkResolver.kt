@@ -85,6 +85,14 @@ public sealed interface LinkResolution {
     public data class Dynamic(
         override val parsedLink: ParsedLink,
         public val update: SourceUpdate,
+        /**
+         * 动态里附带的可下载视频。
+         *
+         * 仅用于按链接解析模板发送视频（`{video}` 占位符），**不参与动态卡片渲染**——
+         * 视频本身已经作为 payload 里的媒体卡块参与渲染。来源插件只有在确实能提供可下载视频时填充，
+         * 默认 null 表示这条动态不支持下载视频。
+         */
+        public val attachedVideo: LinkPreview? = null,
     ) : LinkResolution
 
     public data class Preview(
