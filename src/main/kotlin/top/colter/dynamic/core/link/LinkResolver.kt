@@ -43,6 +43,7 @@ public data class LinkPreview(
     val durationSeconds: Long? = null,
     val liveStatus: LiveStatus? = null,
     val liveStartedAtEpochSeconds: Long? = null,
+    val publishedAtEpochSeconds: Long? = null,
 )
 
 @Serializable

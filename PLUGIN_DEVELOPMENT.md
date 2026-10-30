@@ -87,6 +87,17 @@ context.incomingMessagePublisher.publish(
 
 命令处理应实现 `CommandContributor`，不要在平台网关或普通入站消费者中再解析一套命令。入站事件总线只用于主项目观察和内部触发，不是插件提交消息的入口。
 
+命令通过 `CommandSpec` 自我描述，其中 `category` 决定它在 `help` 里的分组：留空会归入「其它」，建议插件填写自己的分组名，不要占用主项目保留的分组（`订阅`、`链接`、`内容`、`过滤`、`管理`、`系统`）。主项目保留分组按固定顺序展示，插件分组按名称排序。
+
+```kotlin
+override val spec: CommandSpec = CommandSpec(
+    path = listOf("translate", "list"),
+    description = "查看翻译订阅",
+    usage = "translate list",
+    category = "翻译",
+)
+```
+
 `IncomingMessageConsumerPlugin` 会收到 `IncomingMessageDispatchContext`。默认过滤器会接收 `PlainText` 和 `NonText`，但不会接收 `Command` 或 `LinkText`，避免普通自动回复、翻译等插件抢走命令和链接解析语义。确实需要观察这些消息时显式开启：
 
 ```kotlin
@@ -122,7 +133,7 @@ context.dataStore.save("state", state.copy(lastSeen = "123"))
 
 ## 主项目领域服务
 
-`dynamic-bot-core` 只包含公共契约和数据模型，不包含 repository/table、插件加载器、事件总线、命令注册器、YAML 落盘实现或数据库实现。插件只依赖 `dynamic-bot-core:0.0.5` 时，从编译层面看不到主项目 runtime/storage 包。
+`dynamic-bot-core` 只包含公共契约和数据模型，不包含 repository/table、插件加载器、事件总线、命令注册器、YAML 落盘实现或数据库实现。插件只依赖 `dynamic-bot-core:0.0.6` 时，从编译层面看不到主项目 runtime/storage 包。
 
 插件不直接依赖 `top.colter.dynamic.core.repository.*`、`top.colter.dynamic.core.table.*`、`top.colter.dynamic.repository.*`、`top.colter.dynamic.table.*`、`top.colter.dynamic.plugin.*` 或 `top.colter.dynamic.event.*`。需要主项目领域状态时使用 context 中的窄服务：
 

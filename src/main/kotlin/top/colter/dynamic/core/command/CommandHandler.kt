@@ -12,6 +12,8 @@ public data class CommandSpec(
     val description: String = "",
     val usage: String = path.joinToString(" "),
     val requiredRole: CommandRole = CommandRole.USER,
+    /** 帮助页里的分组名；为空时归入「其它」。插件应使用自己的分组名，不要占用主程序的保留分组。 */
+    val category: String = "",
 )
 
 public data class CommandMatch(
