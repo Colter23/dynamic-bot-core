@@ -2,6 +2,8 @@
 
 主项目会从 `plugins/` 目录加载受信任的 JVM 插件 JAR。插件运行在主进程内，插件 API 版本按主版本号判定兼容；官方插件建议直接填写当前 `CORE_PLUGIN_API_VERSION`。
 
+当前 API 为 `4.0.0`。`CommandSpec`、`LinkPreview` 和 `LinkResolution.Dynamic` 的构造与复制方法已发生 JVM 二进制签名变更；旧 API 3 插件需要用当前 core 重新编译后更新 `apiVersion`，不能只修改插件描述文件。
+
 ## plugin.yml
 
 插件 JAR 根目录必须包含 `plugin.yml`：
@@ -11,7 +13,7 @@ id: onebot-gateway
 name: OneBot 网关插件
 version: 0.0.1
 mainClass: top.colter.dynamic.onebot.OneBotGatewayPlugin
-apiVersion: 3.0.0
+apiVersion: 4.0.0
 description: 通过 OneBot 发送消息并接收入站消息。
 author: dynamic-bot
 ```
