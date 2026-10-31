@@ -19,6 +19,11 @@ author: dynamic-bot
 ```
 
 能力由实现的接口推导，不需要在描述文件中声明能力列表。
+
+通过后台官方目录分发的插件，Release 除 JAR 和 SHA-256 外，还需附带从该 JAR 导出的 `plugin.yml`。后台会先读取这个小文件确认插件 ID、版本和 API，再下载 JAR，并再次校验其内置描述。缺少描述文件的 Release 不会被当成兼容版本。
+
+官方目录按 API 主版本选择发布源：`release.tagsByApiMajor` 为新主程序指定标签（如 `{"4":"latest"}`），`release.tag` 保留为旧主程序可识别的 API 3 标签。切换 API 时同步更新这两个配置，避免旧主程序下载到新 API 插件。
+
 如果插件需要提供平台专属绘图资源，可以在 `plugin.yml` 中声明静态资源。主项目会按 `platformId + key` 解析，不会把插件资源路径写入动态或发布者数据：
 ```yaml
 drawAssets:
