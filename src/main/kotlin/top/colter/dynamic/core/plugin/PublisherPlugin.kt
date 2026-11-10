@@ -15,6 +15,9 @@ public interface PublisherLookupPlugin : Plugin {
 
     public suspend fun fetchPublisherInfo(userId: String): PublisherInfo?
 
+    /** 在本地或远端资料补全后应用绘图预览策略；不得请求网络或修改原图地址。 */
+    public fun preparePublisherForDrawing(publisher: PublisherInfo): PublisherInfo = publisher
+
     public suspend fun searchPublisherInfo(query: String, limit: Int = 10): List<PublisherInfo> {
         return emptyList()
     }

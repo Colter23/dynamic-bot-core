@@ -12,7 +12,28 @@ public data class MediaRef(
     val width: Int? = null,
     val height: Int? = null,
     val mimeType: String? = null,
-)
+    /** 仅用于绘图的预览地址；原图查看和消息发送仍使用 [uri]。 */
+    val previewUri: String? = null,
+) {
+    // 保留已有插件调用的构造器和 copy JVM 签名，包括 Kotlin 默认参数入口。
+    public constructor(
+        uri: String,
+        kind: MediaKind = MediaKind.OTHER,
+        alt: String? = null,
+        width: Int? = null,
+        height: Int? = null,
+        mimeType: String? = null,
+    ) : this(uri, kind, alt, width, height, mimeType, previewUri = null)
+
+    public fun copy(
+        uri: String = this.uri,
+        kind: MediaKind = this.kind,
+        alt: String? = this.alt,
+        width: Int? = this.width,
+        height: Int? = this.height,
+        mimeType: String? = this.mimeType,
+    ): MediaRef = MediaRef(uri, kind, alt, width, height, mimeType, previewUri)
+}
 
 @Serializable
 public enum class MediaKind {

@@ -46,10 +46,12 @@ core 提供主程序和插件之间共享的基础能力，例如：
 ## 当前坐标
 
 ```text
-top.colter.dynamic:dynamic-bot-core:0.0.6
+top.colter.dynamic:dynamic-bot-core:0.0.7
 ```
 
 插件的 `plugin.yml` 里还会声明插件 API 版本。主程序加载插件时会检查版本是否匹配。
+
+`MediaRef.previewUri` 和发布者资料补全后的 `preparePublisherForDrawing` 钩子自 core 0.0.7 提供。使用这些能力的插件需要配套更新主程序；已有插件可继续使用原有的媒体构造器和默认绘图行为。
 
 ## 许可证
 
