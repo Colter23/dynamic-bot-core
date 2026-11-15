@@ -132,6 +132,8 @@ public sealed interface MessageSendResult {
     public data class PartiallySent(
         override val receipts: List<MessageSinkSendReceipt>,
         val reason: String,
+        /** 是否属于发送路线故障；单条消息的配额、权限或内容拒绝应为 false。 */
+        val routeFailure: Boolean = true,
     ) : MessageSendResult
 
     @Serializable
@@ -150,6 +152,8 @@ public sealed interface MessageSendResult {
     public data class Failed(
         val reason: String,
         val retryable: Boolean = true,
+        /** 与是否重试独立，控制账号冷却及路线相关缓存失效。 */
+        val routeFailure: Boolean = true,
     ) : MessageSendResult {
         override val receipts: List<MessageSinkSendReceipt> = emptyList()
     }
@@ -197,7 +201,8 @@ public sealed interface MessageSendResult {
         public fun partiallySent(
             receipts: List<MessageSinkSendReceipt>,
             reason: String,
-        ): MessageSendResult = PartiallySent(receipts, reason)
+            routeFailure: Boolean = true,
+        ): MessageSendResult = PartiallySent(receipts, reason, routeFailure)
 
         public fun uncertain(
             reason: String,
@@ -215,10 +220,11 @@ public sealed interface MessageSendResult {
             reason: String,
             retryable: Boolean = true,
             partialSent: Boolean = false,
+            routeFailure: Boolean = true,
         ): MessageSendResult = if (partialSent) {
-            PartiallySent(emptyList(), reason)
+            PartiallySent(emptyList(), reason, routeFailure)
         } else {
-            Failed(reason, retryable)
+            Failed(reason, retryable, routeFailure)
         }
     }
 }

@@ -70,7 +70,21 @@ public data class LinkVideoDownloadRequest(
     val maxBytes: Long,
     val quality: LinkVideoQuality = LinkVideoQuality.P720,
     val ffmpegPath: String = "",
+    val resource: LinkVideoResource? = null,
 )
+
+/**
+ * 本次解析得到的视频资源。与展示卡片分离，不得写入动态快照、后台响应或日志。
+ * downloadParameters 只由对应平台插件解释，可能包含短期有效的媒体地址。
+ */
+public class LinkVideoResource(
+    public val platformId: PlatformId,
+    public val id: String,
+    public val durationSeconds: Long? = null,
+    public val downloadParameters: JsonObject = JsonObject(emptyMap()),
+) {
+    override public fun toString(): String = "LinkVideoResource(platformId=$platformId, id=$id)"
+}
 
 public data class LinkVideoDownloadResult(
     val video: MediaRef,
@@ -92,12 +106,13 @@ public sealed interface LinkResolution {
          * 视频本身已经作为 payload 里的媒体卡块参与渲染。来源插件只有在确实能提供可下载视频时填充，
          * 默认 null 表示这条动态不支持下载视频。
          */
-        public val attachedVideo: LinkPreview? = null,
+        public val video: LinkVideoResource? = null,
     ) : LinkResolution
 
     public data class Preview(
         override val parsedLink: ParsedLink,
         public val preview: LinkPreview,
+        public val video: LinkVideoResource? = null,
     ) : LinkResolution
 
     public data class Message(

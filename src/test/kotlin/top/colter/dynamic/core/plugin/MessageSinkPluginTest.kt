@@ -4,6 +4,11 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import kotlinx.coroutines.test.runTest
 import top.colter.dynamic.core.data.MediaKind
 import top.colter.dynamic.core.data.MediaRef
@@ -12,6 +17,25 @@ import top.colter.dynamic.core.data.TargetAddress
 import top.colter.dynamic.core.data.TargetKind
 
 class MessageSinkPluginTest {
+    @Test
+    fun messageRejectionsShouldPreserveIndependentRouteFailureFlag() {
+        val json = Json { classDiscriminator = "type" }
+        val legacy = json.decodeFromString<MessageSendResult>("""{"type":"FAILED","reason":"离线"}""")
+        assertTrue((legacy as MessageSendResult.Failed).routeFailure)
+        val partialLegacy = json.decodeFromString<MessageSendResult>("""{"type":"PARTIALLY_SENT","receipts":[],"reason":"断线"}""")
+        assertTrue((partialLegacy as MessageSendResult.PartiallySent).routeFailure)
+        val rejection = MessageSendResult.failed("回复条数超限", retryable = false, routeFailure = false)
+        val partial = MessageSendResult.partiallySent(listOf(MessageSendResult.receipt("1")), "回复条数超限", routeFailure = false)
+        for (result in listOf(rejection, partial)) {
+            assertEquals(result, json.decodeFromString<MessageSendResult>(json.encodeToString(result)))
+        }
+        assertFalse((rejection as MessageSendResult.Failed).retryable)
+        assertEquals(
+            MessageSendResult.PartiallySent(emptyList(), "回复条数超限", routeFailure = false),
+            MessageSendResult.failed("回复条数超限", retryable = false, partialSent = true, routeFailure = false),
+        )
+    }
+
     @Test
     fun resolveMessageTargetShouldUseListedCandidate() = runTest {
         val address = TargetAddress.of("qq", TargetKind.GROUP, "100")
