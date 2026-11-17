@@ -15,6 +15,8 @@ class IncomingMessageSerializationTest {
             platformId = PlatformId.of("qq"),
             target = TargetAddress.of("qq", TargetKind.GROUP, "10001", accountId = "42"),
             senderId = "10086",
+            senderName = "群内昵称",
+            senderAvatar = MediaRef("https://example.com/avatar.png", MediaKind.AVATAR),
             botAccountId = "42",
             messageId = "123",
             replyTo = IncomingMessageReference(
@@ -50,6 +52,8 @@ class IncomingMessageSerializationTest {
 
         assertTrue("\"type\":\"UNKNOWN\"" in json)
         assertEquals(message.rawPayload, decoded.rawPayload)
+        assertEquals(message.senderName, decoded.senderName)
+        assertEquals(message.senderAvatar, decoded.senderAvatar)
         assertEquals("100", decoded.replyTo?.messageId)
         assertEquals("42", decoded.replyTo?.senderId)
         assertEquals(setOf("42"), decoded.mentions)

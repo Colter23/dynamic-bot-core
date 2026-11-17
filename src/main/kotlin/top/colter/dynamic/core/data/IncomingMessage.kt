@@ -17,6 +17,8 @@ public data class IncomingMessage(
     val rawFormat: String = "",
     val rawPayload: String = "",
     val mentions: Set<String> = emptySet(),
+    val senderName: String? = null,
+    val senderAvatar: MediaRef? = null,
 ) {
     init {
         require(senderId.isNotBlank()) { "入站消息发送者 ID 不能为空" }

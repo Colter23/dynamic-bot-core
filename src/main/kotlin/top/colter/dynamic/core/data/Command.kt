@@ -17,6 +17,8 @@ public data class CommandContext(
     val senderId: String,
     val botAccountId: String? = null,
     val mentionedAccountIds: Set<String> = emptySet(),
+    val senderName: String? = null,
+    val senderAvatar: MediaRef? = null,
 ) {
     public val platform: String
         get() = target.platformId.value
@@ -38,6 +40,8 @@ public data class CommandContext(
             accountId: String? = null,
             botAccountId: String? = null,
             mentionedAccountIds: Set<String> = emptySet(),
+            senderName: String? = null,
+            senderAvatar: MediaRef? = null,
         ): CommandContext = CommandContext(
             target = TargetAddress.of(
                 platformId = platform,
@@ -48,6 +52,8 @@ public data class CommandContext(
                 accountId = accountId,
             ),
             senderId = senderId,
+            senderName = senderName?.trim()?.takeIf(String::isNotBlank),
+            senderAvatar = senderAvatar,
             botAccountId = botAccountId?.trim()?.takeIf { it.isNotBlank() },
             mentionedAccountIds = mentionedAccountIds.mapNotNullTo(linkedSetOf()) { it.trim().takeIf(String::isNotBlank) },
         )
