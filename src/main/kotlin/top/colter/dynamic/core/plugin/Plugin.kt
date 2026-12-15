@@ -175,6 +175,23 @@ public sealed interface MessageSendResult {
             recallable = recallable,
         )
 
+        public fun receiptWithPlatformReference(
+            sinkMessageId: String,
+            platformReferenceId: String?,
+            sinkRouteId: String? = null,
+            sinkAccountId: String? = null,
+            sinkTransportId: String? = null,
+            target: TargetAddress? = null,
+            recallable: Boolean = true,
+        ): MessageSinkSendReceipt = MessageSinkSendReceipt(
+            sinkMessageId = sinkMessageId,
+            sinkRouteId = sinkRouteId,
+            sinkAccountId = sinkAccountId,
+            sinkTransportId = sinkTransportId,
+            target = target,
+            recallable = recallable,
+        ).withPlatformReference(platformReferenceId)
+
         public fun sent(
             sinkMessageId: String? = null,
             sinkRouteId: String? = null,
@@ -238,6 +255,14 @@ public data class MessageSinkSendReceipt(
     val target: TargetAddress? = null,
     val recallable: Boolean = true,
 ) {
+    public var platformReferenceId: String? = null
+        private set
+
+    public fun withPlatformReference(referenceId: String?): MessageSinkSendReceipt {
+        platformReferenceId = referenceId?.trim()?.takeIf { it.isNotBlank() }
+        return this
+    }
+
     init {
         require(sinkMessageId.isNotBlank()) { "平台消息 ID 不能为空" }
     }

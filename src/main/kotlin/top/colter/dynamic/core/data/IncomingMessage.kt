@@ -23,6 +23,11 @@ public data class IncomingMessage(
     init {
         require(senderId.isNotBlank()) { "入站消息发送者 ID 不能为空" }
     }
+
+    public fun quotedReference(): IncomingMessageReference? = replyTo ?: segments.asSequence()
+        .filterIsInstance<IncomingMessageSegment.Reply>()
+        .firstOrNull { it.messageId.isNotBlank() }
+        ?.let { IncomingMessageReference(it.messageId.trim(), rawPayload = it.rawPayload) }
 }
 
 @Serializable
@@ -100,6 +105,22 @@ public data class IncomingMessageReference(
     val senderId: String? = null,
     val rawPayload: String? = null,
 ) {
+    public var platformReferenceId: String? = null
+        private set
+
+    public fun withPlatformReferenceId(referenceId: String?): IncomingMessageReference {
+        platformReferenceId = referenceId?.trim()?.takeIf { it.isNotBlank() }
+        return this
+    }
+
+    public var transportId: String? = null
+        private set
+
+    public fun withTransportId(transportId: String?): IncomingMessageReference {
+        this.transportId = transportId?.trim()?.takeIf { it.isNotBlank() }
+        return this
+    }
+
     init {
         require(messageId.isNotBlank()) { "入站消息回复 ID 不能为空" }
     }
