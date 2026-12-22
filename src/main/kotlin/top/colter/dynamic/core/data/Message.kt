@@ -116,7 +116,13 @@ public data class MessageDeliveryPolicy(
 @Serializable
 public data class MessageBatch(
     val content: List<MessageContent>,
-)
+    /** 仅对本批次生效。未指定时由消息出口自行决定发送方式。 */
+    val format: String? = null,
+) {
+    // 保留旧插件构造器、copy(List) 及其默认参数的 JVM 签名。
+    public constructor(content: List<MessageContent>) : this(content, null)
+    public fun copy(content: List<MessageContent> = this.content): MessageBatch = MessageBatch(content, format)
+}
 
 @Serializable
 public data class ForwardNode(
@@ -142,7 +148,22 @@ public sealed interface MessageContent {
     @SerialName("TEXT")
     public data class Text(
         override val fallbackText: String,
-    ) : MessageContent
+        /** 排版由模板产生；不支持富文本的出口始终只读 fallbackText。 */
+        val runs: List<MessageTextRun> = emptyList(),
+    ) : MessageContent {
+        // 保留旧插件的构造器和 copy（含默认参数）JVM 签名。
+        public constructor(fallbackText: String) : this(fallbackText, emptyList())
+
+        public fun copy(fallbackText: String = this.fallbackText): Text =
+            Text(fallbackText, runs.takeIf { fallbackText == this.fallbackText }.orEmpty())
+
+        public companion object {
+            public fun formatted(runs: List<MessageTextRun>): Text = Text(
+                fallbackText = runs.joinToString("") { it.plainText() },
+                runs = runs.toList(),
+            )
+        }
+    }
 
     @Serializable
     @SerialName("MENTION")

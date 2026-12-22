@@ -11,6 +11,48 @@ import top.colter.dynamic.core.plugin.OutboundMessagePublishRequest
 
 class MessageSerializationTest {
     @Test
+    fun messageBatchFormatRoundTripsAndLegacyCopyRetainsFormat() {
+        val batch = MessageBatch(listOf(MessageContent.Text("hello")), format = "markdown")
+        val decoded = coreJson.decodeFromString<MessageBatch>(coreJson.encodeToString(batch))
+
+        assertEquals("markdown", decoded.format)
+        assertEquals("markdown", decoded.copy(content = listOf(MessageContent.Text("updated"))).format)
+        assertEquals(null, MessageBatch(listOf(MessageContent.Text("legacy"))).format)
+        assertEquals(null, coreJson.decodeFromString<MessageBatch>("""{"content":[]}""").format)
+        assertEquals(batch, MessageBatch::class.java.getMethod("copy", List::class.java).invoke(batch, batch.content))
+        assertEquals(batch.copy(format = null), MessageBatch::class.java.getConstructor(List::class.java).newInstance(batch.content))
+    }
+
+    @Test
+    fun formattedButtonsRetainActionsAndReadableFallback() {
+        val text = MessageContent.Text.formatted(listOf(
+            MessageTextRun("原文", action = MessageTextAction.OPEN_URL, url = "https://example.com"),
+            MessageTextRun("\n"),
+            MessageTextRun("帮助", action = MessageTextAction.SEND_COMMAND, actionData = "/db help", buttonStyle = MessageButtonStyle.PRIMARY),
+        ))
+        val batch = MessageBatch(listOf(text), "markdown")
+        assertEquals("原文：https://example.com\n帮助：/db help", text.fallbackText)
+        assertEquals(batch, coreJson.decodeFromString<MessageBatch>(coreJson.encodeToString(batch)))
+    }
+
+    @Test
+    fun textFormattingShouldRoundTripWithLegacyPlainFallback() {
+        val json = kotlinx.serialization.json.Json
+        val old = json.decodeFromString<MessageContent.Text>("""{"fallbackText":"旧文本"}""")
+        assertTrue(old.runs.isEmpty())
+        val rich = MessageContent.Text.formatted(listOf(
+            MessageTextRun("标题\n", MessageTextStyle.HEADING),
+            MessageTextRun("原文", MessageTextStyle.LINK, "https://example.com/1"),
+        ))
+        assertEquals("标题\n原文：https://example.com/1", rich.fallbackText)
+        assertEquals(rich, json.decodeFromString<MessageContent>(json.encodeToString<MessageContent>(rich)))
+        assertEquals(rich, rich.copy())
+        assertTrue(rich.copy(fallbackText = "替换").runs.isEmpty())
+        assertEquals(old, MessageContent.Text::class.java.getConstructor(String::class.java).newInstance("旧文本"))
+        assertEquals(old, MessageContent.Text::class.java.getMethod("copy", String::class.java).invoke(rich, "旧文本"))
+    }
+
+    @Test
     fun shouldSerializeMergedForwardContent() {
         val message = Message(
             id = "message-1",
