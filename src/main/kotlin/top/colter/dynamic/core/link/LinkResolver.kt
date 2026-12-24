@@ -107,13 +107,43 @@ public sealed interface LinkResolution {
          * 默认 null 表示这条动态不支持下载视频。
          */
         public val video: LinkVideoResource? = null,
-    ) : LinkResolution
+    ) : LinkResolution {
+        public var templateType: String? = null
+            private set
+
+        public var templateFields: Map<String, String> = emptyMap()
+            private set
+
+        public fun withTemplate(
+            templateType: String? = this.templateType,
+            templateFields: Map<String, String> = this.templateFields,
+        ): Dynamic {
+            this.templateType = templateType?.trim()?.takeIf { it.isNotBlank() }
+            this.templateFields = templateFields
+            return this
+        }
+    }
 
     public data class Preview(
         override val parsedLink: ParsedLink,
         public val preview: LinkPreview,
         public val video: LinkVideoResource? = null,
-    ) : LinkResolution
+    ) : LinkResolution {
+        public var templateType: String? = null
+            private set
+
+        public var templateFields: Map<String, String> = emptyMap()
+            private set
+
+        public fun withTemplate(
+            templateType: String? = this.templateType,
+            templateFields: Map<String, String> = this.templateFields,
+        ): Preview {
+            this.templateType = templateType?.trim()?.takeIf { it.isNotBlank() }
+            this.templateFields = templateFields
+            return this
+        }
+    }
 
     public data class Message(
         override val parsedLink: ParsedLink,
