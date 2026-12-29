@@ -9,6 +9,9 @@ import top.colter.dynamic.core.data.MessageBatch
 import top.colter.dynamic.core.data.PlatformId
 import top.colter.dynamic.core.data.PublisherInfo
 import top.colter.dynamic.core.data.SourceUpdate
+import top.colter.dynamic.core.data.templateFields
+import top.colter.dynamic.core.data.templateType
+import top.colter.dynamic.core.data.withTemplateMeta
 import top.colter.dynamic.core.plugin.Plugin
 
 public object LinkKinds {
@@ -107,13 +110,33 @@ public sealed interface LinkResolution {
          * 默认 null 表示这条动态不支持下载视频。
          */
         public val video: LinkVideoResource? = null,
-    ) : LinkResolution
+    ) : LinkResolution {
+        public val templateType: String? get() = parsedLink.extra.templateType
+        public val templateFields: Map<String, String> get() = parsedLink.extra.templateFields
+
+        public fun withTemplate(
+            templateType: String? = this.templateType,
+            templateFields: Map<String, String> = this.templateFields,
+        ): Dynamic = copy(
+            parsedLink = parsedLink.copy(extra = parsedLink.extra.withTemplateMeta(templateType, templateFields)),
+        )
+    }
 
     public data class Preview(
         override val parsedLink: ParsedLink,
         public val preview: LinkPreview,
         public val video: LinkVideoResource? = null,
-    ) : LinkResolution
+    ) : LinkResolution {
+        public val templateType: String? get() = parsedLink.extra.templateType
+        public val templateFields: Map<String, String> get() = parsedLink.extra.templateFields
+
+        public fun withTemplate(
+            templateType: String? = this.templateType,
+            templateFields: Map<String, String> = this.templateFields,
+        ): Preview = copy(
+            parsedLink = parsedLink.copy(extra = parsedLink.extra.withTemplateMeta(templateType, templateFields)),
+        )
+    }
 
     public data class Message(
         override val parsedLink: ParsedLink,

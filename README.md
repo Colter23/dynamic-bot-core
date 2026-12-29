@@ -46,12 +46,14 @@ core 提供主程序和插件之间共享的基础能力，例如：
 ## 当前坐标
 
 ```text
-top.colter.dynamic:dynamic-bot-core:0.0.9
+top.colter.dynamic:dynamic-bot-core:0.0.10
 ```
 
 插件的 `plugin.yml` 里还会声明插件 API 版本。主程序加载插件时会检查版本是否匹配。
 
 `MediaRef.previewUri` 和发布者资料补全后的 `preparePublisherForDrawing` 钩子自 core 0.0.7 提供。使用这些能力的插件需要配套更新主程序；已有插件可继续使用原有的媒体构造器和默认绘图行为。
+
+core `0.0.10` 新增 `MessageTemplateProvider`。使用新模板接口的插件需声明 API `8.0.0`。插件可为订阅推送、链接解析和最新动态查询声明类型、默认模板与专属字段。使用 `withTemplate` 返回的副本传递模板类型和字段，`__template` 是保留的元数据键。
 
 core `0.0.9` 新增消息格式声明 `MessageFormatProvider`、富文本片段 `MessageTextRun` 和按钮限制。使用这些接口的插件需要声明 API `7.0.0`，并搭配支持 API 7 的主程序。已有 API 5、6 插件可继续使用普通消息，无需重新编译。
 
